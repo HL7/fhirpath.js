@@ -461,6 +461,11 @@ tests:
       expression: "'0 \\'Cel\\''.toQuantity('K') = 273.15 'K'"
       result:
         - true
+    - desc: '** UCUM special units: non-finite conversion result'
+      preciseMath: [false, true]
+      inputfile: patient-example.json
+      expression: "'-1 \\'W\\''.toQuantity('B[W]')"
+      result: []
     - desc: '** Invalid conversion'
       inputfile: patient-example.json
       expression: "'1 \\'cm\\''.toQuantity('g')"

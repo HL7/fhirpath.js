@@ -35,19 +35,58 @@ function roundToDecimalPlaces (x, n) {
 }
 
 /**
+ *  The maximum number of decimal places of a number in FHIRPath.
+ */
+const MAX_PRECISION = numberFns.MAX_PRECISION = 8;
+
+/**
+ *  The number of multiples of PRECISION_STEP in 1 (exactly 1e8).
+ */
+const PRECISION_SCALE = Math.pow(10, MAX_PRECISION);
+
+/**
  *  The smallest representable number in FHIRPath.
  */
-const PRECISION_STEP = 1e-8;
+numberFns.PRECISION_STEP = 1 / PRECISION_SCALE;
 
 /**
  *  Rounds a number to the nearest multiple of PRECISION_STEP.
+ *  The result is divided by PRECISION_SCALE instead of being multiplied by
+ *  PRECISION_STEP: 1e8 is exact in binary, but 1e-8 is not, so multiplying
+ *  would add floating-point noise (e.g. 0.16666667000000002 instead of
+ *  0.16666667).
  */
 const roundToMaxPrecision = numberFns.roundToMaxPrecision = function (x) {
-  return Math.round(x/PRECISION_STEP)*PRECISION_STEP;
+  return Math.round(x * PRECISION_SCALE) / PRECISION_SCALE;
 };
 
 /**
- * Determines numbers equivalence
+ *  The number of significant digits of a unit conversion result that are
+ *  considered free of floating-point noise. A JavaScript number has 15-17
+ *  significant digits, but a conversion (especially between special units,
+ *  e.g. 73.4 '[degF]' -> 23.000000000000057 'Cel') can accumulate error in
+ *  the last few of them.
+ */
+const CONVERSION_SIGNIFICANT_DIGITS =
+  numberFns.CONVERSION_SIGNIFICANT_DIGITS = 12;
+
+/**
+ * Checks whether a unit conversion result has non-zero digits beyond
+ * MAX_PRECISION decimal places, ignoring floating-point noise (digits beyond
+ * CONVERSION_SIGNIFICANT_DIGITS significant digits). E.g. true for 1e-9, but
+ * false for 0.9999999999999998, which is 1 with noise.
+ * @param {number} x - a finite number.
+ * @return {boolean}
+ */
+numberFns.hasDigitsBeyondMaxPrecision = function (x) {
+  return decimalPlaces(+x.toPrecision(CONVERSION_SIGNIFICANT_DIGITS)) >
+    MAX_PRECISION;
+};
+
+/**
+ * Determines numbers equivalence: the numbers are compared rounded to the
+ * lesser of their numbers of decimal places, but not more than MAX_PRECISION
+ * decimal places, as in equality.
  * @param {number} actual
  * @param {number} expected
  * @return {boolean}
@@ -57,7 +96,8 @@ numberFns.isEquivalent = function(actual, expected) {
     return actual === expected;
   }
 
-  const prec = Math.min(decimalPlaces(actual), decimalPlaces(expected));
+  const prec = Math.min(decimalPlaces(actual), decimalPlaces(expected),
+    MAX_PRECISION);
 
   if(prec === 0){
     return Math.round(actual) === Math.round(expected);

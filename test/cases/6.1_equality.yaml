@@ -220,6 +220,137 @@ tests:
       - expression: 3 '1' = 2
         result: [false]
 
+      # Examples from https://hl7.org/fhirpath/#quantity-equality
+      - expression: 1 'cm' = 10.0 'mm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 'cm' = 1 'm'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1 'cm' = 1 's'
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 23 'Cel' = 73.4 '[degF]'
+        preciseMath: [false, true]
+        result: [true]
+
+      # The values are compared in the more granular unit, so the result does
+      # not depend on the order of the operands (0 'km' -> 0 'mm',
+      # 12 'km' -> 472440.94488189 '[in_i]')
+      - expression: 0.001 'mm' = 0 'km'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 0 'km' = 0.001 'mm'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 12 'km' = 472440.945 '[in_i]'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 472440.945 '[in_i]' = 12 'km'
+        preciseMath: [false, true]
+        result: [false]
+
+      # With a special unit, the values are compared in the special unit
+      # (0.001 '1' -> -690.77552790 'cNp')
+      - expression: 0.001 '1' = -690.776 'cNp'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: -690.776 'cNp' = 0.001 '1'
+        preciseMath: [false, true]
+        result: [false]
+
+      # With two special units, the values are compared in the more granular
+      # one, whichever operand comes first (0 'B' -> 0 'cNp')
+      - expression: 0 'B' = 0.0000001 'cNp'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 0.0000001 'cNp' = 0 'B'
+        preciseMath: [false, true]
+        result: [false]
+
+      # Units that are not valid or not commensurable
+      - expression: 1 'cm' != 1 's'
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 1 = 1 'mg'
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 1 'mg' = 1
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 1 'cm' = 1 'foo'
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 1L = 1 'mg'
+        preciseMath: [false, true]
+        result: []
+
+      - expression: 1L != 1 'mg'
+        preciseMath: [false, true]
+        result: []
+
+      # A Long is treated as a quantity with the unit '1'
+      - expression: 1L = 1 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 '1' = 1L
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 2L = 200 '%'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1L != 2 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      # If a conversion between special units is out of range (the logarithm of
+      # a negative value: -1 'W' -> 'B[W]'), the reverse conversion is used
+      # (1 'B[W]' -> 10 'W'), so the order of the operands does not matter
+      - expression: 1 'B[W]' = -1 'W'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: -1 'W' = 1 'B[W]'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 1 'B[W]' != -1 'W'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: -1 'W' != 1 'B[W]'
+        preciseMath: [false, true]
+        result: [true]
+      # Both conversions are out of range (400 'B[W]' -> Infinity 'W')
+      - expression: 400 'B[W]' = -1 'W'
+        preciseMath: [false, true]
+        result: []
+      - expression: -1 'W' = 400 'B[W]'
+        preciseMath: [false, true]
+        result: []
+      # Decimals are treated as quantities with the unit '1'
+      - expression: 1.0 = 1 'mg'
+        preciseMath: [false, true]
+        result: []
+      - expression: 1.5 = 1 'mg'
+        preciseMath: [false, true]
+        result: []
+      - expression: 1.0 != 1 'mg'
+        preciseMath: [false, true]
+        result: []
+
 
     - desc: '* For complex types, equality requires all child properties to be equal, recursively.'
 
@@ -265,6 +396,49 @@ tests:
 
     - desc: '** length match'
       expression: "Ops.coll.a.first() = 1"
+      result: [true]
+
+    # Unlike single items, a pair of items that are not comparable (which gives
+    # an empty result for single items) does not make the result empty:
+    # "Otherwise, equals returns false."
+    - desc: '** quantities with units that are not commensurable'
+      expression: (1 'cm' | 2 'g') = (1 's' | 2 'g')
+      preciseMath: [false, true]
+      result: [false]
+
+    - desc: '** quantities with units that are not commensurable (!=)'
+      expression: (1 'cm' | 2 'g') != (1 's' | 2 'g')
+      preciseMath: [false, true]
+      result: [true]
+
+    - desc: '** quantities with invalid units'
+      expression: (1 'cm' | 2 'g') = (1 'foo' | 2 'g')
+      preciseMath: [false, true]
+      result: [false]
+
+    # With more than maxCollSizeForDeepEqual (6) items, the union operator
+    # removes duplicates using hashObject(). The "=" operator must not use a
+    # hash-based shortcut, which cannot express "not comparable".
+    - desc: '** quantities with units that are not commensurable (7 items)'
+      expression: >-
+        (1 'cm' | 2 'g' | 3 'g' | 4 'g' | 5 'g' | 6 'g' | 7 'g') =
+        (1 's' | 2 'g' | 3 'g' | 4 'g' | 5 'g' | 6 'g' | 7 'g')
+      preciseMath: [false, true]
+      result: [false]
+
+    - desc: '** quantities with units that are not commensurable (7 items, !=)'
+      expression: >-
+        (1 'cm' | 2 'g' | 3 'g' | 4 'g' | 5 'g' | 6 'g' | 7 'g') !=
+        (1 's' | 2 'g' | 3 'g' | 4 'g' | 5 'g' | 6 'g' | 7 'g')
+      preciseMath: [false, true]
+      result: [true]
+
+    - desc: '** DateTimes with different precision'
+      expression: (@2018 | @2019-01) = (@2018-02 | @2019-01)
+      result: [false]
+
+    - desc: '** DateTimes with different precision (!=)'
+      expression: (@2018 | @2019-01) != (@2018-02 | @2019-01)
       result: [true]
 
   # If one or both of the operands is the empty collection, this operation returns
@@ -573,6 +747,34 @@ tests:
       preciseMath: [false, true]
       result: [false]
 
+    # At most 8 decimal places are compared, as in equality
+    - expression: 0.123456789 ~ 0.123456788
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 0.123456789 !~ 0.123456788
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 0.12345679 ~ 0.12345678
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 0.000000001 ~ 0.000000002
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1.0000000001 ~ 1.0000000002
+      preciseMath: [false, true]
+      result: [true]
+    - desc: Numbers inside objects are compared at most to 8 decimal places
+      expression: '%a ~ %b'
+      variables:
+        a: {x: 0.123456789}
+        b: {x: 0.123456788}
+      result: [true]
+    - expression: '%a ~ %b'
+      variables:
+        a: {x: 0.123456789}
+        b: {x: 0.12345678}
+      result: [false]
+
     - 'group: Quantity Equivalence':
       - expression: 1 year ~ 1 'a'
         preciseMath: [false, true]
@@ -602,15 +804,21 @@ tests:
         preciseMath: [false, true]
         result: [true]
 
-      - expression: 23 'Cel' !~ 74 '[degF]'
+      # 74 '[degF]' -> 23.33 'Cel', rounded to the precision of 23 'Cel'
+      - expression: 23 'Cel' ~ 74 '[degF]'
         preciseMath: [false, true]
         result: [true]
 
-      - expression: 4 'g' !~ 4040 'mg'
+      - expression: 4 'g' ~ 4040 'mg'
         preciseMath: [false, true]
         result: [true]
 
-      - expression: 4040 'mg' !~ 4 'g'
+      - expression: 4040 'mg' ~ 4 'g'
+        preciseMath: [false, true]
+        result: [true]
+
+      # At most 8 decimal places are compared, as in equality
+      - expression: 0.123456789 'm' ~ 0.123456788 'm'
         preciseMath: [false, true]
         result: [true]
 
@@ -622,11 +830,13 @@ tests:
         preciseMath: [false, true]
         result: [true]
 
-      - expression: 4040 'mg' !~ 4.0409 'g'
+      # 4040 'mg' -> 4.04 'g' (trailing zeroes are ignored in determining
+      # precision)
+      - expression: 4040 'mg' ~ 4.0409 'g'
         preciseMath: [false, true]
         result: [true]
 
-      - expression: 4040 'mg' !~ 4.041 'g'
+      - expression: 4040 'mg' ~ 4.041 'g'
         preciseMath: [false, true]
         result: [true]
 
@@ -637,6 +847,395 @@ tests:
       - expression: 4040.01 'g' !~ 4040.1 'g'
         preciseMath: [false, true]
         result: [true]
+
+      # Examples from https://hl7.org/fhirpath/#quantity-equivalence
+      - expression: 2.1 'cm' ~ 21 'mm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 21 'mm' ~ 2 'cm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 4 'g' ~ 4000 'mg'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 '[in_i]' ~ 2.5 'cm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 year ~ 12 'mo'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 year ~ 11 months
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 second ~ 1 's'
+        preciseMath: [false, true]
+        result: [true]
+
+      # The precision of the converted value is the precision of the conversion
+      # result
+      - expression: 60 'min' ~ 1.02 'h'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 4.04 'g' ~ 4000 'mg'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 20 'min' ~ 0.33 'h'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 20 'min' !~ 0.34 'h'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 '[in_i]' !~ 3.9 'cm'
+        preciseMath: [false, true]
+        result: [true]
+
+      # The conversion target does not depend on the values
+      - expression: -4 'g' ~ -4040 'mg'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 0 'g' ~ 0.4 'mg'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Floating-point noise does not affect the precision of the converted
+      # value
+      - expression: 1.2 'cm3' ~ 1 'mL'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 73.4 '[degF]' ~ 23.1 'Cel'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Digits cut off by rounding the converted value to 8 decimal places
+      # count towards its precision (1 'ug' -> 0.000000001 'kg', which has the
+      # precision 8, not 0)
+      - expression: 1 'ug' ~ 0.4 'kg'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 0.4 'kg' ~ 1 'ug'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1000000004 'nm' ~ 1.4 'm'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1.4 'm' ~ 1000000004 'nm'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1000000004 'nm' ~ 1 'm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 0.5 'ug' ~ 0 'kg'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 'mL' ~ 1 'cm3'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Unit magnitudes that do not terminate in decimal (1/60 for '/min',
+      # 1/24 for '[car_Au]', 5/9 for '[degR]') are not rounded before the
+      # conversion, so the rounding error does not get into the converted
+      # value
+      - expression: 2 '/min' ~ 0.0333333333333333 'Hz'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 0.0333333333333333 'Hz' ~ 2 '/min'
+        preciseMath: [false, true]
+        result: [true]
+
+      # The converted value is rounded to 8 decimal places (the step of
+      # the Decimal type), as in quantity equality
+      # (2 '/min' -> 0.03333333 'Hz')
+      - expression: 2 '/min' ~ 0.0333333333333334 'Hz'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 2 '/min' ~ 0.0333334 'Hz'
+        preciseMath: [false, true]
+        result: [false]
+
+      # 3 'nm' -> 0 'm'
+      - expression: 3 'nm' ~ 0.000000001 'm'
+        preciseMath: [false, true]
+        result: [true]
+
+      # 14 'nm' -> 0.00000001 'm'
+      - expression: 14 'nm' ~ 0.00000002 'm'
+        preciseMath: [false, true]
+        result: [false]
+
+      # 16 'nm' -> 0.00000002 'm'
+      - expression: 16 'nm' ~ 0.00000002 'm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 2 '[car_Au]' ~ 0.08333333333333333 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 2 '[degR]' ~ 1.111111111111111 'K'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1.111111111111111 'K' ~ 2 '[degR]'
+        preciseMath: [false, true]
+        result: [true]
+
+      # If "a = b" is true, "a ~ b" is true as well
+      - expression: 2 '/min' = 0.03333333333333333 'Hz'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 2 '/min' ~ 0.03333333333333333 'Hz'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Rounding to 8 decimal places does not drop significant digits of large
+      # converted values (1234567890123456000 'mm' -> 1234567890123456 'm', not
+      # 1234567890123460 'm')
+      - expression: 1234567890123456 'm' ~ 1234567890123456000 'mm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1234567890123456000 'mm' ~ 1234567890123456 'm'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1234567890123460 'm' ~ 1234567890123456000 'mm'
+        preciseMath: [false, true]
+        result: [false]
+
+      # Values just above 1e15 keep their significant digits too
+      - expression: 1000000000000002 'm' ~ 1000000000000002000 'mm'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Units that are not valid or not commensurable: equivalence always
+      # returns true or false
+      - expression: 1 'cm' ~ 1 's'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1 'cm' !~ 1 's'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 'cm' ~ 1 'foo'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1 ~ 1 'mg'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1 !~ 1 'mg'
+        preciseMath: [false, true]
+        result: [true]
+
+      # 'mol' and '1' have the same dimension, but cannot be converted to each
+      # other without molecular weight
+      - expression: 1 'mol' ~ 1 '1'
+        preciseMath: [false, true]
+        result: [false]
+
+      # Arbitrary units cannot be converted
+      - expression: 1 '[arb\'U]' ~ 1 '[IU]'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1 '[arb\'U]' ~ 1 '[arb\'U]'
+        preciseMath: [false, true]
+        result: [true]
+
+      # Special units: the result does not depend on the order of the operands
+      # when the units are equally granular
+      - expression: 1 'Cel' ~ 274.4 'K'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 274.4 'K' ~ 1 'Cel'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 37 'Cel' ~ 310.4 'K'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 310.4 'K' ~ 37 'Cel'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1.1 'B' ~ 10 'dB'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 10 'dB' ~ 1.1 'B'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1 'Np' ~ 100 'cNp'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 100 'cNp' ~ 1 'Np'
+        preciseMath: [false, true]
+        result: [true]
+      # Special units with a non-linear scale: if the units are equally
+      # granular and the precisions are equal, the value with the special unit
+      # is converted to the non-special unit (1 'B' -> 10 '1'), so the order of
+      # the operands does not matter
+      - expression: 12 '1' ~ 1 'B'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 1 'B' ~ 12 '1'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 10 '1' ~ 1 'B'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1 'B' ~ 10 '1'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 12 'W' ~ 1 'B[W]'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 1 'B[W]' ~ 12 'W'
+        preciseMath: [false, true]
+        result: [false]
+      # Units with the same magnitude that are converted in different ways
+      - expression: 1.2 'cm3' ~ 1 'mL'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1 'mL' ~ 1.2 'cm3'
+        preciseMath: [false, true]
+        result: [true]
+      # If a conversion between special units is out of range (the logarithm of
+      # a negative value: -1 'W' -> 'B[W]'), the reverse conversion is used
+      # (1 'B[W]' -> 10 'W'), so the order of the operands does not matter
+      - expression: 1 'B[W]' ~ -1 'W'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: -1 'W' ~ 1 'B[W]'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 1 'B[W]' !~ -1 'W'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1 'B[W]' ~ 10 'W'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 10 'W' ~ 1 'B[W]'
+        preciseMath: [false, true]
+        result: [true]
+      # The same, when the operands have different precision (the value with
+      # the higher precision is converted first)
+      - expression: -1.5 'W' ~ 1 'B[W]'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 1 'B[W]' ~ -1.5 'W'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: -1.5 'W' !~ 1 'B[W]'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 1 'B[W]' !~ -1.5 'W'
+        preciseMath: [false, true]
+        result: [true]
+      # Both conversions are out of range (400 'B[W]' -> Infinity 'W',
+      # -1 'W' -> NaN 'B[W]'): the quantities are not equivalent
+      - expression: 400 'B[W]' ~ -1 'W'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: -1 'W' !~ 400 'B[W]'
+        preciseMath: [false, true]
+        result: [true]
+      # Special unit that cannot be converted to the mole-based unit
+      - expression: 3 '[pH]' ~ 0 'mol/L'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 0 'mol/L' ~ 3 '[pH]'
+        preciseMath: [false, true]
+        result: [false]
+      - expression: 3 '[pH]' ~ 0.001 'mol/L'
+        preciseMath: [false, true]
+        result: [false]
+      # Decimals are treated as quantities with the unit '1'
+      - expression: 1.0 ~ 100 '%'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: 100 '%' ~ 1.0
+        preciseMath: [false, true]
+        result: [true]
+      # Each item in collections must be equivalent, incommensurable items are
+      # not equivalent
+      - expression: (1 'cm' | 2 'g') ~ (1 's' | 2 'g')
+        preciseMath: [false, true]
+        result: [false]
+
+      # Commensurability of units whose information is already cached
+      - expression: >-
+          (1 'cm' ~ 10 'mm').combine(1 'g' ~ 1000 'mg')
+          .combine(1 'cm' ~ 1 'g')
+        preciseMath: [false, true]
+        result: [true, true, false]
+
+      - expression: >-
+          (1 'mol' ~ 1000 'mmol').combine(1 '1' ~ 100 '%')
+          .combine(1 'mol' ~ 1 '1')
+        preciseMath: [false, true]
+        result: [true, true, false]
+
+      # A number is treated as a quantity with the unit '1'
+      - expression: 23 ~ 23 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 23 '1' ~ 23
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 23.0 ~ 23 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 23.4 ~ 23 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 23.5 ~ 23 '1'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 23 ~ 2300 '%'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 23 !~ 23 '1'
+        preciseMath: [false, true]
+        result: [false]
+
+      - expression: 1L ~ 1 '1'
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1 '1' ~ 1L
+        preciseMath: [false, true]
+        result: [true]
+
+      - expression: 1L ~ 1 'mg'
+        preciseMath: [false, true]
+        result: [false]
 
   # dateTime and time: values must be equal, except that for partial date/time
   # values, the comparison returns false, not empty ({ }). If one operand has less
@@ -714,6 +1313,16 @@ tests:
       inputfile: patient-example-2.json
       model: r4
       expression: Patient.name.given[0] ~ Patient.name.given[3]
+      result: [true]
+
+    - desc: '** quantities with units that are not commensurable'
+      expression: (1 'cm' | 2 'g') ~ (1 's' | 2 'g')
+      preciseMath: [false, true]
+      result: [false]
+
+    - desc: '** quantities with units that are not commensurable (!~)'
+      expression: (1 'cm' | 2 'g') !~ (1 's' | 2 'g')
+      preciseMath: [false, true]
       result: [true]
 
 

@@ -2,7 +2,7 @@
 
 const util = require("./utilities");
 const { deepEqual } = require('./deep-equal');
-const { FP_Type, FP_Quantity, FP_Decimal} = require('./types');
+const { FP_Type, FP_Quantity, isNumberValue } = require('./types');
 
 const engine = {};
 
@@ -37,25 +37,28 @@ engine.unequal = function(a, b){
 
 /**
  * Implements the FHIRPath `~` (equivalent) operator.
+ * Always returns true or false, never empty.
  * See https://hl7.org/fhirpath/#equivalent
  * @param {Array} a - the left operand collection.
  * @param {Array} b - the right operand collection.
  * @returns {boolean} the result of equivalence comparison.
  */
 engine.equival = function(a, b){
-  return deepEqual(this, a, b, {fuzzy: true});
+  return deepEqual(this, a, b, {fuzzy: true}) === true;
 };
 
 
 /**
  * Implements the FHIRPath `!~` (not equivalent) operator.
+ * Returns the logical negation of equivalence; always returns true or false,
+ * never empty.
  * See https://hl7.org/fhirpath/#not-equivalent
  * @param {Array} a - the left operand collection.
  * @param {Array} b - the right operand collection.
  * @returns {boolean} the negated result of equivalence comparison.
  */
 engine.unequival = function(a, b){
-  return !deepEqual(this, a, b, {fuzzy: true});
+  return deepEqual(this, a, b, {fuzzy: true}) !== true;
 };
 
 
@@ -247,16 +250,16 @@ engine.comparable = function(a, b){
   util.assertOnlyOne(b, "Singleton was expected");
   let a0 = util.valDataConverted(a[0]);
   let b0 = util.valDataConverted(b[0]);
-  // Comparable is only defined for quantities, but numbers are implicitly
-  // converted to quantities with unit '1'.
+  // Comparable is only defined for quantities, but numbers (Integer, Long and
+  // Decimal) are implicitly converted to quantities with unit '1'.
   // See:
   //  https://hl7.org/fhir/fhirpath.html#fn-comparable
   //  https://hl7.org/fhirpath/#conversion
-  if ((typeof a0 === 'number' || a0 instanceof FP_Decimal)) {
+  if (isNumberValue(a0)) {
     if (b0 instanceof FP_Quantity) {
       return [b0.comparable(a0)];
     }
-    return [typeof b0 === 'number' || b0 instanceof FP_Decimal];
+    return [isNumberValue(b0)];
   }
 
   if (a0 instanceof FP_Quantity) {
