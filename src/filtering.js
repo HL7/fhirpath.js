@@ -379,7 +379,7 @@ function extractSortValue(result) {
     return null;
   } else if (len !== 1) {
     throw new SortExpressionError(
-      'expected a singleton value, but got ' + util.toJSON(result)
+      'expected a singleton value, but got ' + len + ' items'
     );
   }
   return result[0];

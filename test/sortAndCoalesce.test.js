@@ -638,7 +638,7 @@ describe("sortAndCoalesce", () => {
       };
       await expect(
         fhirpath.evaluate({}, "(3|2|1).sort(asyncDup())", {}, r4_model, options)
-      ).rejects.toThrow("Sort expression evaluation error: expected a singleton value, but got [3,3]");
+      ).rejects.toThrow("Sort expression evaluation error: expected a singleton value, but got 2 items");
     });
 
   });

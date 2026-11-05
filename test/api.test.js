@@ -3,7 +3,8 @@ const r4_model = require('../fhir-context/r4');
 const r5_model = require('../fhir-context/r5');
 const _ = require('lodash');
 const {
-  FP_DateTime, FP_Quantity, FP_Decimal_Native, ResourceNode
+  FP_DateTime, FP_Quantity, FP_Decimal_Native, FP_Decimal_Precise,
+  ResourceNode, DecimalConversionError
 } = require('../src/types');
 const util = require('../src/utilities');
 
@@ -928,6 +929,305 @@ describe('util.splitCanonicalUrl', () => {
   it('returns the value unchanged for a relative reference', () => {
     expect(util.splitCanonicalUrl('ValueSet/123'))
       .toStrictEqual({url: 'ValueSet/123'});
+  });
+
+});
+
+
+describe('iif() input validation', () => {
+
+  it('reports the size of a multi-item root input without its content',
+    () => {
+      const resources = [
+        {resourceType: 'Patient', id: 'secret-1'},
+        {resourceType: 'Patient', id: 'secret-2'}
+      ];
+      expect(() => fhirpath.evaluate(resources, "iif(true, 'a')", null,
+        r4_model)).toThrow(new Error('iif: Expected the input collection ' +
+        'to contain at most one item, but got 2 items'));
+    });
+
+
+  it('reports the size of a multi-item criterion without its content', () => {
+    expect(() => fhirpath.evaluate({}, "iif('x1' | 'x2', 'a')"))
+      .toThrow(new Error('Unexpected collection of 2 items; ' +
+        'expected singleton of type Boolean'));
+  });
+
+});
+
+
+describe('Errors for multi-item collections', () => {
+  const patient = {
+    resourceType: 'Patient',
+    name: [{given: ['secret-1']}, {given: ['secret-2']}]
+  };
+
+  it.each([
+    ['Patient.name.given.round()', 'Unexpected collection of 2 items; ' +
+      'expected a number or a Quantity'],
+    ["'a' contains Patient.name.given",
+      'Expected singleton on right side of contains, got 2 items'],
+    ["Patient.name.given in ('x' | 'y')",
+      'Expected singleton on left side of in, got 2 items'],
+    ['Patient.name.given is string',
+      "Expected singleton on left side of 'is', got 2 items"],
+    ['Patient.name.given as string',
+      "Expected singleton on left side of 'as', got 2 items"],
+    ['%factory.string(Patient.name.given)', 'Unexpected collection of 2 ' +
+      'items as a value for %factory.string(value, extensions)'],
+    ["%factory.Extension('u', Patient.name.given)", 'Unexpected collection ' +
+      'of 2 items as a value for %factory.Extension(url, value)'],
+    ["%factory.Identifier('s', 'v', 'u', Patient.name)", 'Unexpected ' +
+      'collection of 2 items as a type for ' +
+      '%factory.Identifier(system, value, use, type)'],
+    ["%factory.withExtension(Patient.name, 'u', 'v')", 'Unexpected ' +
+      'collection of 2 items as an instance for ' +
+      '%factory.withExtension(instance, url, value)'],
+    ["%factory.withExtension(Patient, 'u', Patient.name.given)", 'Unexpected ' +
+      'collection of 2 items as a value for ' +
+      '%factory.withExtension(instance, url, value)'],
+    ["%factory.withProperty(Patient.name, 'text', 'v')", 'Unexpected ' +
+      'collection of 2 items as an instance for ' +
+      '%factory.withProperty(instance, name, value)'],
+    ["%factory.withProperty(Patient, 'id', Patient.name.given)", 'Unexpected ' +
+      'collection of 2 items as a value for ' +
+      '%factory.withProperty(instance, name, value)'],
+    ["Patient.name.given + 'x'",
+      "Cannot apply '+' to collections of 2 and 1 items"],
+    ['Patient.name.given - 1',
+      "Cannot apply '-' to collections of 2 and 1 items"],
+    ['Patient.name.given * 2',
+      "Cannot apply '*' to collections of 2 and 1 items"],
+    ['1 / Patient.name.given',
+      "Cannot apply '/' to collections of 1 and 2 items"]
+  ])('%s reports the item count instead of the items', (expr, message) => {
+    expect(() => fhirpath.evaluate(patient, expr, null, r4_model))
+      .toThrow(new Error(message));
+  });
+
+
+  it.each([
+    "Patient.name.given < 'x'",
+    "'x' >= Patient.name.given",
+    "Patient.name.given.comparable(1 'mg')"
+  ])('%s reports the item count instead of the items', (expr) => {
+    let error;
+    try {
+      fhirpath.evaluate(patient, expr, null, r4_model);
+    } catch (e) {
+      error = e;
+    }
+    expect(String(error)).toBe('Singleton was expected: ' +
+      'Was expecting only one element but got 2 items');
+  });
+
+});
+
+
+describe('Errors for unexpected argument types', () => {
+  const patient = {
+    resourceType: 'Patient',
+    id: 'secret-id',
+    name: [{given: ['secret-1']}]
+  };
+
+  it.each([
+    ["'abc'.substring(Patient)", 'Expected integer, but got FHIR.Patient'],
+    ["'abc'.substring(Patient.name)",
+      'Expected integer, but got FHIR.HumanName'],
+    ["'abc'.substring(Patient.name.given)",
+      'Expected integer, but got FHIR.string'],
+    ["'abc'.startsWith(1)", 'Expected string, but got System.Integer'],
+    ['Patient.abs()',
+      'Expected a number or a Quantity, but got FHIR.Patient'],
+    ['Patient.name.given.first().sqrt()',
+      'Expected a number, but got FHIR.string'],
+    ["'a'.lowBoundary()",
+      'Expected a Decimal, Date, DateTime, or Time, but got System.String'],
+    ["%factory.HumanName('f', Patient.name)",
+      'Expected string, but got FHIR.HumanName'],
+    ['%factory.Address(Patient.name)',
+      'Expected string, but got FHIR.HumanName'],
+    ['%factory.CodeableConcept(Patient.name)', 'Unexpected value of type ' +
+      'FHIR.HumanName; expected value of type Coding']
+  ])('%s reports the type name instead of the value', (expr, message) => {
+    expect(() => fhirpath.evaluate(patient, expr, null, r4_model))
+      .toThrow(new Error(message));
+  });
+
+
+  it.each([
+    ['Patient.name.given.first() > 5', 'InequalityExpression: ' +
+      'Type FHIR.string did not match type System.Integer'],
+    ['5 > Patient.id', 'InequalityExpression: ' +
+      'Type System.Integer did not match type System.String'],
+    ["@2020 <= 'secret'", 'InequalityExpression: ' +
+      'Type System.Date did not match type System.String'],
+    ["5 'mg' < Patient.name.given.first()", 'InequalityExpression: ' +
+      'Type System.Quantity did not match type FHIR.string'],
+    ["(1 | 'secret').sort()", 'InequalityExpression: ' +
+      'Type System.String did not match type System.Integer']
+  ])('%s reports the type names instead of the values', (expr, message) => {
+    let error;
+    try {
+      fhirpath.evaluate(patient, expr, null, r4_model);
+    } catch (e) {
+      error = e;
+    }
+    expect(String(error)).toBe(message);
+  });
+
+});
+
+
+describe('Errors for empty values in %factory string lists', () => {
+  const patient = {
+    resourceType: 'Patient',
+    name: [{given: [null], _given: [{extension: [{url: 'u',
+      valueString: 'secret'}]}]}],
+    address: [{line: [null], _line: [{id: 'secret-id'}]}]
+  };
+
+  it.each([
+    "%factory.HumanName('f', Patient.name.given)",
+    '%factory.Address(Patient.address.line)'
+  ])('%s reports an empty value', (expr) => {
+    expect(() => fhirpath.evaluate(patient, expr, null, r4_model))
+      .toThrow(new Error('Expected string, but got an empty value'));
+  });
+
+});
+
+
+describe('Errors for empty %factory values', () => {
+
+  it.each([
+    ["%factory.Extension('u', {})", '%factory.Extension(url, value)'],
+    ["%factory.withExtension(Patient, 'u', {})",
+      '%factory.withExtension(instance, url, value)'],
+    ["%factory.withProperty(Patient, 'id', {})",
+      '%factory.withProperty(instance, name, value)']
+  ])('%s reports an empty collection', (expr, fnSignature) => {
+    expect(() => fhirpath.evaluate({resourceType: 'Patient'}, expr, null,
+      r4_model)).toThrow(new Error('Unexpected empty collection as a ' +
+      'value for ' + fnSignature));
+  });
+
+});
+
+
+describe('Errors for invalid %factory primitive values', () => {
+  const patient = {
+    resourceType: 'Patient',
+    name: [{given: ['secret-1']}]
+  };
+  const variables = {secret: 'secret value'};
+
+  it.each([
+    ['string', 'Patient.name', 'FHIR.HumanName'],
+    ['string', "''", 'System.String'],
+    ['integer', 'Patient.name.given', 'FHIR.string'],
+    ['unsignedInt', '-1', 'System.Integer'],
+    ['positiveInt', '0', 'System.Integer'],
+    ['integer64', '%secret', 'System.String'],
+    ['boolean', '%secret', 'System.String'],
+    ['code', "'secret  value'", 'System.String'],
+    ['canonical', '%secret', 'System.String'],
+    ['uuid', '%secret', 'System.String'],
+    ['decimal', '%secret', 'System.String'],
+    ['decimal', 'Patient', 'FHIR.Patient'],
+    ['decimal', "'NaN'", 'System.String'],
+    ['decimal', "'Infinity'", 'System.String'],
+    ['decimal', "'0x1F'", 'System.String'],
+    ['decimal', "' 1.5 '", 'System.String'],
+    ['decimal', "'+1.5'", 'System.String'],
+    ['decimal', "'007'", 'System.String']
+  ])('%%factory.%s(%s) reports the type name instead of the value',
+    (type, arg, typeName) => {
+      const expr = `%factory.${type}(${arg})`;
+      [false, true].forEach(preciseMath => {
+        expect(() => fhirpath.evaluate(patient, expr, variables, r4_model,
+          {preciseMath})).toThrow(new Error(`Value of type ${typeName} ` +
+          `does not satisfy the constraints of FHIR ${type} for ` +
+          `%factory.${type}(value, extensions)`));
+      });
+    });
+
+});
+
+
+describe('FP_Decimal conversion errors', () => {
+  const secret = 'secret value';
+
+  it.each([
+    ['FP_Decimal_Native from a string',
+      () => FP_Decimal_Native.getDecimal(secret),
+      'Cannot convert string to a decimal'],
+    ['FP_Decimal_Native from an object',
+      () => FP_Decimal_Native.getDecimal({secret}),
+      'Cannot convert object to a decimal'],
+    ['FP_Decimal_Native arithmetic with a string',
+      () => FP_Decimal_Native.getDecimal(1).plus(secret),
+      'Cannot convert string to a number'],
+    ['FP_Decimal_Native arithmetic with an object',
+      () => FP_Decimal_Native.getDecimal(1).plus({secret}),
+      'Cannot convert object to a number'],
+    ['FP_Decimal_Precise from a string',
+      () => FP_Decimal_Precise.getDecimal(secret),
+      'Cannot convert string to a decimal'],
+    ['FP_Decimal_Precise from an object',
+      () => FP_Decimal_Precise.getDecimal({secret}),
+      'Cannot convert object to a decimal'],
+    ['FP_Decimal_Precise arithmetic with a string',
+      () => FP_Decimal_Precise.getDecimal(1).plus(secret),
+      'Cannot convert string to Decimal'],
+    ['FP_Decimal_Precise arithmetic with an object',
+      () => FP_Decimal_Precise.getDecimal(1).plus({secret}),
+      'Cannot convert object to Decimal']
+  ])('%s reports the type instead of the value', (_desc, fn, message) => {
+    expect(fn).toThrow(DecimalConversionError);
+    expect(fn).toThrow(new Error(message));
+  });
+
+});
+
+
+describe('Decimal string conversion parity', () => {
+  const decimalClasses = [
+    ['FP_Decimal_Native', FP_Decimal_Native],
+    ['FP_Decimal_Precise', FP_Decimal_Precise]
+  ];
+  const invalidStrings = ['NaN', 'Infinity', '-Infinity', '0x1F', '0b11',
+    '0o7', '1.', '+.5'];
+
+  describe.each(decimalClasses)('%s', (_name, DecimalClass) => {
+
+    it.each(invalidStrings)('getDecimal(%p) throws a DecimalConversionError',
+      (value) => {
+        expect(() => DecimalClass.getDecimal(value))
+          .toThrow(DecimalConversionError);
+      });
+
+
+    it.each(invalidStrings)('arithmetic with %p throws a ' +
+      'DecimalConversionError', (value) => {
+      expect(() => DecimalClass.getDecimal(1).plus(value))
+        .toThrow(DecimalConversionError);
+    });
+
+  });
+
+
+  it.each([
+    "1.0 + '0x10'",
+    "'NaN' * 2.0",
+    "2.0 - 'Infinity'"
+  ])('%s is an error with and without preciseMath', (expr) => {
+    [false, true].forEach(preciseMath => {
+      expect(() => fhirpath.evaluate({}, expr, null, r4_model,
+        {preciseMath})).toThrow();
+    });
   });
 
 });

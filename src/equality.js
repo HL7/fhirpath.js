@@ -2,7 +2,7 @@
 
 const util = require("./utilities");
 const { deepEqual } = require('./deep-equal');
-const { FP_Type, FP_Quantity, FP_Decimal} = require('./types');
+const { FP_Type, FP_Quantity, FP_Decimal, TypeInfo } = require('./types');
 
 const engine = {};
 
@@ -77,9 +77,13 @@ engine.unequival = function(a, b){
  *  - index 0: normalized left value
  *  - index 1: normalized right value
  *  - index 2: `true` if operands were exchanged, otherwise `false`
- * @throws {Error} If operand types are not comparable under FHIRPath rules.
+ * @throws {string} If operand types are not comparable under FHIRPath rules.
+ *  The message reports the FHIRPath type names of the operands (e.g.
+ *  `FHIR.id`, `System.Integer`) rather than their values.
  */
 function typecheckScalars(ctx, a, b){
+  // Original operands are kept to report their FHIRPath types on error.
+  const origA = a, origB = b;
   a = util.valDataConverted(a);
   b = util.valDataConverted(b);
   let exchange;
@@ -98,8 +102,8 @@ function typecheckScalars(ctx, a, b){
         // leave a and b as they are, with the FP_Type on the left, so that
         // the FP_Type's compare() method will be used.
       } else {
-        util.raiseError('Type of "' + a + '" (' + lClass.name + ') did not match type of "' +
-          b + '" (' + rClass.name + ')', 'InequalityExpression');
+        util.raiseError('Type ' + TypeInfo.fromValue(origA) + ' did not ' +
+          'match type ' + TypeInfo.fromValue(origB), 'InequalityExpression');
       }
     }
   }

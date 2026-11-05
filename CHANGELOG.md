@@ -3,6 +3,29 @@
 This log documents significant changes for each release.  This project follows
 [Semantic Versioning](http://semver.org/).
 
+## [6.0.0] - 2026-11-04
+### Changed
+- `iif()` now follows the specification (breaking change): it signals an
+  error when its input collection or criterion has more than one item, and
+  treats a single non-Boolean criterion as true, so `iif('text', 'a', 'b')`
+  returns `'a'`.
+  Note: `iif()` on a multi-item collection, such as `Patient.name.iif(...)`
+  or a bare `iif(...)` evaluated against an array of resources, now raises
+  an error; use `Patient.name.select(iif(...))` to evaluate it per item.
+- Collection-size and type-mismatch error messages no longer include values
+  or resource data. Errors for multi-item collections report the number of
+  items, and errors for values of an unexpected or invalid type (function
+  arguments, operators, math functions, `sort()`, decimal conversion, and
+  `%factory` functions) report the type name, e.g.
+  `Expected integer, but got FHIR.Patient`.
+
+### Fixed
+- Error messages for `in`, `+`, and `%factory.Identifier()` now name the
+  correct operand, operator, and function signature.
+- `%factory.decimal()` now accepts only strings in the FHIR decimal format,
+  with and without `preciseMath`; values such as `'NaN'`, `'Infinity'`,
+  `'0x1F'`, `' 1.5 '`, `'+1.5'`, and `'007'` signal an error.
+
 ## [5.2.3] - 2026-10-27
 ### Fixed
 - `skip()` now returns the input collection and `take()` returns an empty

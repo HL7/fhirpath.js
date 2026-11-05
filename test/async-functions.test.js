@@ -3387,3 +3387,37 @@ describe('Async functions', () => {
   });
 
 });
+
+
+describe('iif() with an async criterion', () => {
+  const options = {
+    async: true,
+    userInvocationTable: {
+      asyncValue: {
+        fn: (inputs, value) => Promise.resolve(value),
+        arity: {1: ['Any']}
+      }
+    }
+  };
+
+  it('selects true-result for a single non-Boolean criterion', async () => {
+    const result = await fhirpath.evaluate(emptyResource,
+      "iif(asyncValue('str'), 'a', 'b')", {}, modelR4, options);
+    expect(result).toEqual(['a']);
+  });
+
+
+  it('selects otherwise-result for an empty criterion', async () => {
+    const result = await fhirpath.evaluate(emptyResource,
+      "iif(asyncValue({}), 'a', 'b')", {}, modelR4, options);
+    expect(result).toEqual(['b']);
+  });
+
+
+  it('rejects a multi-item criterion', async () => {
+    await expect(fhirpath.evaluate(emptyResource,
+      "iif(asyncValue(true | false), 'a', 'b')", {}, modelR4, options)
+    ).rejects.toThrow('expected singleton of type Boolean');
+  });
+
+});

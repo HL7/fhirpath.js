@@ -195,3 +195,28 @@ describe("Not implemented exception", () => {
         }
     });
 });
+
+
+describe('iif() with a user-defined criterion', () => {
+
+  it('does not evaluate the criterion for a multi-item input', () => {
+    let calls = 0;
+    const options = {
+      userInvocationTable: {
+        probe: {
+          fn: () => {
+            calls++;
+            return true;
+          },
+          arity: {0: []}
+        }
+      }
+    };
+
+    expect(() => fhirpath.evaluate({}, "(1 | 2).iif(probe(), 'a', 'b')",
+      null, null, options)
+    ).toThrow('iif: Expected the input collection to contain at most one item');
+    expect(calls).toBe(0);
+  });
+
+});

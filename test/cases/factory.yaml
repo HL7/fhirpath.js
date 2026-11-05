@@ -160,6 +160,14 @@ tests:
           %factory.decimal('sdfds')
         error: true
 
+      - desc: '** create a decimal from a string in exponential notation'
+        preciseMath: [false, true]
+        model: r4
+        expression: >-
+          %factory.decimal('-1.50e2') = -150
+        result:
+          - true
+
       - desc: '** create an id without an extension'
         model: r4
         expression: >-

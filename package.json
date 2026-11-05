@@ -1,6 +1,6 @@
 {
   "name": "fhirpath",
-  "version": "5.2.3",
+  "version": "6.0.0",
   "description": "A FHIRPath engine",
   "main": "src/fhirpath.js",
   "module": "esm/fhirpath.mjs",

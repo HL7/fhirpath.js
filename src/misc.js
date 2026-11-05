@@ -11,9 +11,10 @@ var engine = {};
 
 /**
  * Implements the FHIRPath `iif(criterion, true-result, otherwise-result)` function.
- * Evaluates the criterion expression on the input data. If the result is true,
- * returns the result of the true-result expression; otherwise returns the result
- * of the otherwise-result expression (or an empty collection if not provided).
+ * Evaluates the criterion expression on the input data. If the criterion,
+ * under singleton evaluation of collections, is true, returns the result of
+ * the true-result expression; otherwise returns the result of the
+ * otherwise-result expression (or an empty collection if not provided).
  * See https://hl7.org/fhirpath/#iifcriterion-expression-true-result-collection-otherwise-result-collection-collection
  * @param {Array} data - the input collection.
  * @param {Function} cond - the criterion expression.
@@ -21,8 +22,16 @@ var engine = {};
  * @param {Function} [fail] - the otherwise-result expression.
  * @returns {Array|Promise<Array>} the result of the selected branch. Returns
  *   a Promise if the criterion expression is asynchronous.
+ * @throws {Error} if the input collection contains more than one item
+ *   (the criterion is not evaluated in this case).
+ * @throws {Error} if the criterion contains more than one item. When the
+ *   criterion is asynchronous, this error is returned as a rejected Promise.
  */
 engine.iifMacro = function(data, cond, ok, fail) {
+  if (data.length > 1) {
+    throw new Error("iif: Expected the input collection to contain at most " +
+      "one item, but got " + data.length + " items");
+  }
   const condition = cond(data);
   if (condition instanceof Promise) {
     return condition.then(c => iifMacroSync(data, c, ok, fail));
@@ -33,15 +42,19 @@ engine.iifMacro = function(data, cond, ok, fail) {
 
 /**
  * Synchronous implementation of the iif macro logic.
+ * The criterion is converted to a Boolean using singleton evaluation of
+ * collections: an empty collection is treated as false, and a single
+ * non-Boolean item is treated as true.
  * @param {Array} data - the input collection.
  * @param {Array} condition - the evaluated criterion result.
  * @param {Function} ok - the true-result expression.
  * @param {Function} [fail] - the otherwise-result expression.
  * @returns {Array} the result of the selected branch, or an empty array if
  *   the condition is false and no otherwise-result is provided.
+ * @throws {Error} if the criterion contains more than one item.
  */
 function iifMacroSync(data, condition, ok, fail) {
-  if(util.isTrue(condition)) {
+  if (engine.singleton(condition, "Boolean") === true) {
     return ok(data);
   } else {
     return fail ? fail(data) : [];
@@ -752,8 +765,8 @@ const singletonEvalByType = {
  */
 engine.singleton = function (coll, type) {
   if(coll.length > 1){
-    throw new Error("Unexpected collection" + util.toJSON(coll) +
-      "; expected singleton of type " + type);
+    throw new Error("Unexpected collection of " + coll.length +
+      " items; expected singleton of type " + type);
   } else if (coll.length === 0) {
     return [];
   }
@@ -767,7 +780,8 @@ engine.singleton = function (coll, type) {
     if (value !== undefined) {
       return value;
     }
-    throw new Error(`Expected ${type.toLowerCase()}, but got: ${util.toJSON(coll)}`);
+    throw new Error(`Expected ${type.toLowerCase()}, but got ` +
+      TypeInfo.fromValue(coll[0]));
   }
   throw new Error('Not supported type ' + type);
 };

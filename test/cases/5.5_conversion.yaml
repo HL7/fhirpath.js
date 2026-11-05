@@ -43,6 +43,30 @@ tests:
     result:
       - nullId
 
+  - desc: '** iif with a null-valued criterion returns otherwise-result'
+    expression: Functions.iif(collWithNullsAndTrue[0], 'a', 'b')
+    result: ['b']
+
+  - desc: '** iif with a multi-item criterion is an error'
+    expression: Functions.iif(coll1[0].coll2.attr, 'a', 'b')
+    error: true
+
+  - desc: '** iif with a single non-Boolean criterion returns true-result'
+    expression: Functions.iif('non boolean criteria', 'a', 'b')
+    result: ['a']
+
+  - desc: '** iif with a single non-Boolean criterion and no otherwise-result'
+    expression: Functions.iif(coll1[0].coll2[1].attr, 'a')
+    result: ['a']
+
+  - desc: '** iif with a multi-item input collection is an error'
+    expression: coll1[0].coll2.attr.iif(true, 'a', 'b')
+    error: true
+
+  - desc: '** iif with an empty input collection evaluates the criterion'
+    expression: '{}.iif($this.empty(), ''a'', ''b'')'
+    result: ['a']
+
 
   - desc: '5.5.2. toInteger() : integer'
     # If the input collection contains a single item, this functio# n will return a single integer if:
