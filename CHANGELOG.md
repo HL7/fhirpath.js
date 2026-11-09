@@ -18,6 +18,9 @@ This log documents significant changes for each release.  This project follows
   arguments, operators, math functions, `sort()`, decimal conversion, and
   `%factory` functions) report the type name, e.g.
   `Expected integer, but got FHIR.Patient`.
+- `round()` now signals an error when the precision is negative, with and
+  without `preciseMath`; previously, without `preciseMath`, `1.5.round(-1)`
+  returned `0`.
 
 ### Fixed
 - Error messages for `in`, `+`, and `%factory.Identifier()` now name the
@@ -25,6 +28,8 @@ This log documents significant changes for each release.  This project follows
 - `%factory.decimal()` now accepts only strings in the FHIR decimal format,
   with and without `preciseMath`; values such as `'NaN'`, `'Infinity'`,
   `'0x1F'`, `' 1.5 '`, `'+1.5'`, and `'007'` signal an error.
+- With `preciseMath`, errors from `round()` for invalid arguments no longer
+  include the argument value.
 
 ## [5.2.3] - 2026-10-27
 ### Fixed

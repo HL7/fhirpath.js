@@ -348,8 +348,8 @@ class Factory {
        * extensions.
        * See primitive type descriptions here:
        * https://hl7.org/fhir/datatypes.html#primitive
-       * @param {Factory[]} self - an array with one element, which is the
-       *  Factory class.
+       * @param {[typeof Factory]} self - an array with one element, which is
+       *  the Factory class.
        * @param {*} valueColl - a collection that should contain a single value
        *  of a primitive type.
        * @param {Extension[]} [extensions] - an optional array of Extensions.
@@ -407,8 +407,8 @@ class Factory {
 
   /**
    * Creates an extension with the given url and value.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} url - a string value that identifies the extension
    * @param {*} value - the value of the extension (any valid type for
    *  extension.value[x]).
@@ -452,8 +452,8 @@ class Factory {
 
   /**
    * Creates an identifier with the given properties.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Identifier.system.
    * @param {string} value - a string value that goes in Identifier.value.
    * @param {string} use - a string value that goes in Identifier.use.
@@ -491,8 +491,8 @@ class Factory {
 
   /**
    * Creates a human name with the given properties.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} family - a string value that goes in HumanName.family.
    * @param {ResourceNode[]} givenColl - a collection of string values that goes
    *  in HumanName.given.
@@ -537,8 +537,8 @@ class Factory {
 
   /**
    * Creates a ContactPoint.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in ContactPoint.system.
    * @param {string} value - a string value that goes in ContactPoint.value.
    * @param {string} use - a string value that goes in ContactPoint.use.
@@ -563,8 +563,8 @@ class Factory {
 
   /**
    * Creates an Address.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} lineColl - a collection of string values that goes
    *  in Address.line.
    * @param {string} city - a string value that goes in Address.city.
@@ -613,8 +613,8 @@ class Factory {
 
   /**
    * Creates a Quantity.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Quantity.system.
    * @param {string} code - a string value that goes in Quantity.code.
    * @param {string} value - a string or decimal value that goes in
@@ -644,8 +644,8 @@ class Factory {
 
   /**
    * Creates a Coding.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Coding.system.
    * @param {string} code - a string value that goes in Coding.code.
    * @param {string} display - a string value that goes in Coding.display.
@@ -674,8 +674,8 @@ class Factory {
 
   /**
    * Creates a CodeableConcept.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} valueColl - a collection of Coding that goes in
    *  CodeableConcept.coding.
    * @param {string} text - a string value that goes in CodeableConcept.text.
@@ -707,8 +707,8 @@ class Factory {
 
   /**
    * Creates an instance of the named type.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {TypeInfo} typeInfo - a value that is the type to create.
    * @return {ResourceNode}
    */
@@ -724,8 +724,8 @@ class Factory {
 
   /**
    * Adds an extension to the given instance and returns a new ResourceNode.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} instanceColl - a collection that should contain the
    *  instance to which the extension is to be added.
    * @param {string} url - a string value that goes in Extension.url.
@@ -791,8 +791,8 @@ class Factory {
 
   /**
    * Sets a property value on the given instance and returns a new ResourceNode.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} instanceColl - a collection that should contain the
    *  instance to set the property on.
    * @param {string} name - a string value that identifies the property to set.

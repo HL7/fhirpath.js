@@ -3517,22 +3517,28 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Returns the logarithm of this decimal in the given base.
-   * @param {FP_Decimal|number} base
+   * The base is not type-checked; the caller must validate it (the FHIRPath
+   * `log()` function does so via the `Number` singleton evaluation).
+   * @param {FP_Decimal|number|bigint} base
    * @returns {FP_Decimal_Native}
    */
   log(base) {
-    const baseVal = this._toNumber(base);
+    const baseVal = base instanceof FP_Decimal ? base.toNumber() : Number(base);
     return new FP_Decimal_Native(Math.log(this.value) / Math.log(baseVal));
   }
 
 
   /**
    * Raises this decimal to the given power.
-   * @param {FP_Decimal|number} exponent
+   * The exponent is not type-checked; the caller must validate it (the
+   * FHIRPath `power()` function does so via the `Number` singleton
+   * evaluation).
+   * @param {FP_Decimal|number|bigint} exponent
    * @returns {FP_Decimal_Native|null} null if the result is NaN.
    */
   power(exponent) {
-    const exponentVal = this._toNumber(exponent);
+    const exponentVal = exponent instanceof FP_Decimal ?
+      exponent.toNumber() : Number(exponent);
     const res = Math.pow(this.value, exponentVal);
     return isNaN(res) ? null : new FP_Decimal_Native(res);
   }
@@ -3588,12 +3594,23 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Rounds this decimal to the specified precision.
+   * The precision is not type-checked; the caller must pass an integer (the
+   * FHIRPath `round()` function does so via the `Integer` singleton
+   * evaluation).
    * @param {number} [precision] - number of decimal places.
    * @returns {FP_Decimal_Native}
+   * @throws {RangeError} if the precision is negative.
    */
   round(precision) {
     if (precision === undefined) {
       return new FP_Decimal_Native(Math.round(this.value));
+    }
+    if (precision < 0) {
+      throw new RangeError(
+        'round() precision must be a non-negative integer');
+    }
+    if (precision > this.decimalPlaces) {
+      return new FP_Decimal_Native(this.value);
     }
     const scale = Math.pow(10, precision);
     return new FP_Decimal_Native(Math.round(this.value * scale) / scale);
@@ -3712,7 +3729,7 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Converts another value to a JavaScript number for arithmetic.
-   * @param {FP_Decimal|number|string} other
+   * @param {FP_Decimal|number|bigint|string} other
    * @returns {number}
    * @throws {DecimalConversionError} if the value cannot be converted.
    * @private
@@ -3930,7 +3947,9 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Returns the logarithm of this decimal in the given base.
-   * @param {FP_Decimal|Decimal|number|string} base
+   * The base is not type-checked; the caller must validate it (the FHIRPath
+   * `log()` function does so via the `Number` singleton evaluation).
+   * @param {FP_Decimal|Decimal|number|bigint} base
    * @returns {FP_Decimal_Precise}
    */
   log(base) {
@@ -3941,7 +3960,10 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Raises this decimal to the given power.
-   * @param {FP_Decimal|Decimal|number|string} exponent
+   * The exponent is not type-checked; the caller must validate it (the
+   * FHIRPath `power()` function does so via the `Number` singleton
+   * evaluation).
+   * @param {FP_Decimal|Decimal|number|bigint} exponent
    * @returns {FP_Decimal_Precise|null} null if the result is NaN.
    */
   power(exponent) {
@@ -4002,14 +4024,27 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Rounds this decimal to the specified precision using ROUND_HALF_UP.
+   * The precision is not type-checked; the caller must pass an integer (the
+   * FHIRPath `round()` function does so via the `Integer` singleton
+   * evaluation).
    * @param {number} [precision] - number of decimal places.
    * @returns {FP_Decimal_Precise}
+   * @throws {RangeError} if the precision is negative.
    */
   round(precision) {
     if (precision === undefined) {
-      return new FP_Decimal_Precise(this.value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP));
+      return new FP_Decimal_Precise(
+        this.value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP));
     }
-    return new FP_Decimal_Precise(this.value.toDecimalPlaces(Number(precision), Decimal.ROUND_HALF_UP));
+    if (precision < 0) {
+      throw new RangeError(
+        'round() precision must be a non-negative integer');
+    }
+    if (precision > this.decimalPlaces) {
+      return new FP_Decimal_Precise(this.value);
+    }
+    return new FP_Decimal_Precise(this.value.toDecimalPlaces(precision,
+      Decimal.ROUND_HALF_UP));
   }
 
 
@@ -4124,7 +4159,7 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Converts another value to a decimal.js Decimal for arithmetic.
-   * @param {FP_Decimal|Decimal|number|string} other
+   * @param {FP_Decimal|Decimal|number|bigint|string} other
    * @returns {Decimal}
    * @throws {DecimalConversionError} if the value cannot be converted.
    * @private

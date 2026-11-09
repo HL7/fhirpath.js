@@ -1231,3 +1231,57 @@ describe('Decimal string conversion parity', () => {
   });
 
 });
+
+
+describe('FP_Decimal round/power/log arguments', () => {
+  const observation = {
+    resourceType: 'Observation',
+    valueInteger: -123456
+  };
+  const decimalClasses = [
+    ['FP_Decimal_Native', FP_Decimal_Native],
+    ['FP_Decimal_Precise', FP_Decimal_Precise]
+  ];
+
+  it('FHIRPath round() precision errors do not expose the supplied value',
+    () => {
+      expect(() => fhirpath.evaluate(observation,
+        '1.0.round(Observation.value)', null, r4_model, {preciseMath: true}))
+        .toThrow(expect.objectContaining({
+          message: expect.not.stringContaining(
+            String(observation.valueInteger))
+        }));
+    });
+
+
+  describe.each(decimalClasses)('%s', (_name, DecimalClass) => {
+
+    it('round(-1) throws a RangeError', () => {
+      expect(() => DecimalClass.getDecimal(1.25).round(-1))
+        .toThrow(RangeError);
+    });
+
+
+    it.each([
+      [undefined, '1'],
+      [0, '1'],
+      [1, '1.3'],
+      [1e10, '1.25']
+    ])('round(%p) returns %p', (precision, expected) => {
+      expect(DecimalClass.getDecimal(1.25).round(precision).toString())
+        .toBe(expected);
+    });
+
+
+    it.each([
+      3, 3n, FP_Decimal_Native.getDecimal(3),
+      FP_Decimal_Precise.getDecimal(3)
+    ])('power() and log() accept %p', (value) => {
+      expect(DecimalClass.getDecimal(2).power(value).toNumber()).toBe(8);
+      expect(DecimalClass.getDecimal(9).log(value).toNumber())
+        .toBeCloseTo(2, 12);
+    });
+
+  });
+
+});

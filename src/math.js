@@ -289,11 +289,12 @@ function unexpectedTypeError(expectedType, x) {
 
 
 /**
- * Normalizes the optional boundary precision argument to a JavaScript integer.
+ * Normalizes the optional precision argument of `round()`,
+ * `lowBoundary()`, and `highBoundary()` to a JavaScript integer.
  * @param {number|FP_Decimal} [precision] - requested precision.
  * @returns {number|undefined} normalized precision, or undefined if omitted.
  */
-function normalizeBoundaryPrecision(precision) {
+function normalizePrecision(precision) {
   if (precision === undefined) {
     return undefined;
   }
@@ -317,7 +318,7 @@ const BOUNDARY_EXPECTED_TYPE = "a Decimal, Date, DateTime, or Time";
  * @returns {FP_Type|Array|null} boundary value, empty collection, or null.
  */
 function boundary(ctx, x, precision, methodName) {
-  const requestedPrecision = normalizeBoundaryPrecision(precision);
+  const requestedPrecision = normalizePrecision(precision);
   return callSingletonMethod(x, (val) => {
     if (val instanceof FP_Decimal || val instanceof FP_TimeBase) {
       return val[methodName](requestedPrecision);
@@ -485,8 +486,8 @@ engine.log = function(x, base){
  * See https://hl7.org/fhirpath/#powerexponent-integer-decimal
  * @param {Array} x - the input collection (singleton).
  * @param {number|FP_Decimal} exponent - the exponent to raise the value to.
- * @returns {FP_Decimal|Array} the result of x^exponent, or an empty array if
- *   the input is empty or null.
+ * @returns {FP_Decimal|Array|null} the result of x^exponent, null if the
+ *   result is NaN, or an empty array if the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.power = function(x, exponent){
@@ -511,13 +512,18 @@ engine.power = function(x, exponent){
  * and BigInt.
  * See https://hl7.org/fhirpath/#roundprecision-integer-decimal
  * @param {Array} x - the input collection (singleton).
- * @param {number} [precision] - the number of decimal places to round to.
+ * @param {number|FP_Decimal|Array} [precision] - the number of decimal places
+ *   to round to (an integer, validated by the `Integer` singleton
+ *   evaluation); an empty collection means 0.
  * @returns {number|FP_Type|Array} the rounded value, or an empty array if
  *   the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
+ * @throws {RangeError} if the precision is negative.
  */
 engine.round = function(x, precision){
   const ctx = this;
+  precision = Array.isArray(precision) ? undefined :
+    normalizePrecision(precision);
   return callSingletonMethod(x, (val) => {
     if (val instanceof FP_Type) {
       return val.round(precision);
