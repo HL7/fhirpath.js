@@ -175,7 +175,8 @@ function runCommand(command, args, options = {}) {
 /**
  * Installs the baseline package in a temporary directory.
  * The baseline can come from npm (--prevVersion) or from a local git ref
- * (--prevRef).
+ * (--prevRef). For a git ref, the dependencies are installed in a temporary
+ * worktree with `npm ci` before it is packed.
  * @param {Object} opts - parsed options from commander.
  * @returns {Promise<void>}
  */
@@ -188,6 +189,11 @@ async function installBaseline(opts) {
 
   await runCommand('git', ['worktree', 'add', '--detach', '--force',
     previousSourceDir, opts.prevRef]);
+  // `npm pack` runs the `prepare` script, which needs the baseline's
+  // devDependencies (e.g. esbuild for build:esm).
+  await runCommand('npm', ['ci', '--ignore-scripts', '--silent'], {
+    cwd: previousSourceDir
+  });
   await runCommand('npm', ['pack', '--silent'], {
     cwd: previousSourceDir
   });
