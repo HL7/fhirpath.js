@@ -67,7 +67,8 @@
 - Test helpers in `test/test_utils.js` auto-load models (`r5`, `r4`, `stu3`,
   `dstu2`) and deep-clone input resources to avoid cross-test pollution.
 - Add new spec-style cases in `test/cases/*.yaml`; use keys like `model`,
-  `inputfile`, `variables`, `context`, `error`, `result`.
+  `inputfile`, `variables`, `context`, `error`, `result`. `error` is either
+  `true` or the exact expected error message string.
 - Type declaration checks use `npm run test:tsd` with tests in
   `test/typescript/fhirpath.test-d.ts`.
 - Packaging/ESM checks: `npm run test:types-resolution`

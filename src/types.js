@@ -1457,9 +1457,8 @@ class FP_TimeBase extends FP_Type_WithContext {
    * @param {FP_Quantity} timeQuantity a quantity to be added to this date/time.  See the
    *  FHIRPath specification for supported units.
    * @returns {FP_TimeBase} a new date/time with the quantity added.
-   * @throws {Error} if the quantity's unit is not a supported time unit or if
-   *  the precision of the time quantity is higher than the precision of this
-   *  date/time.
+   * @throws {TimeUnitError} if the quantity's unit is not a calendar duration
+   *  or, for a Time, is above hours.
    */
   plus(timeQuantity) {
     let quantityUnit = timeQuantity.unit;
@@ -1469,15 +1468,12 @@ class FP_TimeBase extends FP_Type_WithContext {
       timeUnit = FP_Quantity.dateTimeArithmeticDurationUnits[quantityUnit];
     }
     if (!timeUnit) {
-      throw new Error('For date/time arithmetic, the unit of the quantity ' +
-        'must be one of the following time-based units: ' +
-        Object.keys(FP_Quantity.dateTimeArithmeticDurationUnits));
+      throw new TimeUnitError('not a calendar duration');
     }
     const cls = this.constructor;
     const unitPrecision = cls._timeUnitToDatePrecision[timeUnit];
     if (unitPrecision === undefined) {
-      throw new Error('Unsupported unit for +.  The unit should be one of ' +
-        Object.keys(cls._timeUnitToDatePrecision).join(', ') + '.');
+      throw new TimeUnitError('unit above hours');
     }
     let qVal = timeQuantity.value;
     const isTime = (cls === FP_Time);
@@ -1527,18 +1523,15 @@ class FP_TimeBase extends FP_Type_WithContext {
    * @param {FP_Quantity} timeQuantity - a quantity to subtract. See the
    *  FHIRPath specification for supported units.
    * @returns {FP_TimeBase} a new date/time with the quantity subtracted.
-   * @throws {Error} if the quantity's unit is not a supported time unit or if
-   *  the precision of the time quantity is higher than the precision of this
-   *  date/time.
+   * @throws {TimeUnitError} if the value is not a Quantity, or its unit is not
+   *  a calendar duration or, for a Time, is above hours.
    */
   minus(timeQuantity) {
     if (timeQuantity instanceof FP_Quantity) {
       const negativeQuantity = timeQuantity.negate();
       return this.plus(negativeQuantity);
     }
-    throw new Error('For date/time arithmetic, the unit of the quantity ' +
-      'must be one of the following time-based units: ' +
-      Object.keys(FP_Quantity.dateTimeArithmeticDurationUnits));
+    throw new TimeUnitError('not a calendar duration');
   }
 
 
@@ -2515,6 +2508,33 @@ FP_Instant.checkString = function(ctx, str) {
   return d;
 };
 
+
+/**
+ * Returns the reason why the data of a FHIR Quantity cannot be converted to
+ * a System.Quantity, see https://www.hl7.org/fhir/fhirpath.html#quantity
+ * The conditions are checked in order: system, value, code.
+ * A field that is present but has the wrong type is reported as invalid
+ * rather than missing.
+ * @param {Object} data - the data of a FHIR Quantity node.
+ * @returns {string|null} 'non-UCUM', 'no value', 'invalid value', 'no code',
+ *  or 'invalid code'; or null if the data can be converted.
+ */
+function getFhirQuantityIssue(data) {
+  if (data.system !== ucumSystemUrl) {
+    return 'non-UCUM';
+  }
+  const value = data.value;
+  if (typeof value !== 'number' && !(value instanceof FP_Decimal)) {
+    return value == null ? 'no value' : 'invalid value';
+  }
+  const code = data.code;
+  if (typeof code !== 'string') {
+    return code == null ? 'no code' : 'invalid code';
+  }
+  return null;
+}
+
+
 /**
  *  A class that represents a node in a FHIR resource, with path and possibly type
  *  information.
@@ -2654,9 +2674,7 @@ class ResourceNode {
         if (cls) {
           data = cls.checkString(this.ctx, data) || data;
         } else if (TypeInfo.isType(this.path, 'Quantity', this.model) &&
-          data?.system === ucumSystemUrl &&
-          (typeof data.value === 'number' || data.value instanceof FP_Decimal) &&
-          typeof data.code === 'string') {
+          getFhirQuantityIssue(data) === null) {
           if (data.comparator !== undefined) {
             throw new Error('Cannot convert a FHIR.Quantity that has a comparator');
           }
@@ -2922,6 +2940,32 @@ TypeInfo.fromValue = function (value) {
     : TypeInfo.createByValueInSystemNamespace(value);
 };
 
+
+/**
+ * Returns the type name of a value for an error message. For a FHIR Quantity
+ * that cannot be converted to a System.Quantity, the reason is appended,
+ * e.g. "FHIR.Quantity (non-UCUM)", so the message does not suggest that a
+ * supported Quantity was rejected.
+ * @param {*} value - the value, which may be a ResourceNode.
+ * @returns {string} the type name, with the reason appended for a FHIR
+ *  Quantity that cannot be converted to a System.Quantity.
+ */
+TypeInfo.describeValue = function (value) {
+  const typeName = TypeInfo.fromValue(value).toString();
+  if (value instanceof ResourceNode) {
+    const data = value.data;
+    if (data != null && typeof data === 'object' &&
+      !(data instanceof FP_Type) &&
+      TypeInfo.isType(value.path, 'Quantity', value.model)) {
+      const issue = getFhirQuantityIssue(data);
+      if (issue) {
+        return typeName + ' (' + issue + ')';
+      }
+    }
+  }
+  return typeName;
+};
+
 /**
  * Set of primitive data type names.
  */
@@ -3128,6 +3172,29 @@ class DecimalConversionError extends Error {
   constructor(message) {
     super(message);
     this.name = 'DecimalConversionError';
+  }
+}
+
+
+/**
+ * An error thrown when a Quantity cannot be added to or subtracted from a
+ * Date, DateTime, or Time because of its unit. The `reason` is used by the
+ * arithmetic operators to report the operand types, e.g.
+ * `System.Quantity (not a calendar duration)`.
+ * This class is internal: it is not exported from `src/fhirpath.js` and is
+ * not part of the public API.
+ * @private
+ */
+class TimeUnitError extends Error {
+  /**
+   * Creates a time unit error.
+   * @param {string} reason - why the Quantity cannot be used, either
+   *  'not a calendar duration' or 'unit above hours'.
+   */
+  constructor(reason) {
+    super('Unsupported Quantity for date/time arithmetic (' + reason + ')');
+    this.name = 'TimeUnitError';
+    this.reason = reason;
   }
 }
 
@@ -3670,17 +3737,18 @@ class FP_Decimal_Native extends FP_Decimal {
   /**
    * Determines numeric equivalence with another value.
    * Compares values rounded to the lesser of the two decimal precisions.
-   * @param {FP_Decimal|number} other
+   * @param {FP_Decimal|number|bigint} other
    * @returns {boolean} true if the values are equivalent, false otherwise.
    */
   equivalentTo(other) {
     let otherDecimal;
     try {
-      otherDecimal = FP_Decimal_Native.getDecimal(other);
+      otherDecimal = other instanceof FP_Decimal ? other :
+        new FP_Decimal_Native(this._toNumber(other));
     } catch {
       return false;
     }
-    const otherVal = otherDecimal.value;
+    const otherVal = otherDecimal.toNumber();
     const thisVal = this.value;
 
     if (Number.isInteger(thisVal) && Number.isInteger(otherVal)) {
@@ -3729,7 +3797,9 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Converts another value to a JavaScript number for arithmetic.
-   * @param {FP_Decimal|number|bigint|string} other
+   * Strings are not converted: FHIRPath has no implicit conversion from
+   * String to a number.
+   * @param {FP_Decimal|number|bigint} other
    * @returns {number}
    * @throws {DecimalConversionError} if the value cannot be converted.
    * @private
@@ -3743,8 +3813,6 @@ class FP_Decimal_Native extends FP_Decimal {
         return Number(other);
       } else if (typeOfOther === 'number') {
         return other;
-      } else if (typeOfOther === 'string' && DECIMAL_STRING_RE.test(other)) {
-        return parseFloat(other);
       }
     }
     throw new DecimalConversionError(
@@ -3827,7 +3895,7 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Adds another decimal to this decimal.
-   * @param {FP_Decimal|Decimal|number|string|FP_Quantity} other
+   * @param {FP_Decimal|Decimal|number|bigint|FP_Quantity} other
    * @returns {FP_Decimal|FP_Quantity}
    */
   plus(other) {
@@ -3844,7 +3912,7 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Subtracts another value from this decimal.
-   * @param {FP_Decimal|Decimal|number|string|FP_Quantity} other
+   * @param {FP_Decimal|Decimal|number|bigint|FP_Quantity} other
    * @returns {FP_Decimal|FP_Quantity|BigInt}
    */
   minus(other) {
@@ -3914,7 +3982,7 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Returns the remainder of dividing this decimal by another.
-   * @param {FP_Decimal|Decimal|number|string} other
+   * @param {FP_Decimal|Decimal|number|bigint} other
    * @returns {FP_Decimal_Precise|null} null if modulo by zero.
    */
   mod(other) {
@@ -4059,14 +4127,20 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Compares this decimal with another value.
-   * @param {FP_Decimal|FP_Quantity|Decimal|number} other
-   * @returns {number} -1, 0, or 1.
+   * @param {FP_Decimal|FP_Quantity|Decimal|number|bigint} other
+   * @returns {number|null} -1, 0, or 1, or null if the value cannot be
+   *  compared.
    */
   compare(other) {
     if (other instanceof FP_Quantity) {
       return new FP_Quantity(other.ctx, this, "'1'").compare(other);
     }
-    const otherVal = this._toDecimal(other);
+    let otherVal;
+    try {
+      otherVal = this._toDecimal(other);
+    } catch {
+      return null;
+    }
 
     return this.value.toDecimalPlaces(FP_Decimal.MAX_PRECISION)
       .comparedTo(otherVal.toDecimalPlaces(FP_Decimal.MAX_PRECISION));
@@ -4075,7 +4149,7 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Checks equality with another value.
-   * @param {FP_Decimal|FP_Quantity|Decimal|number} other
+   * @param {FP_Decimal|FP_Quantity|Decimal|number|bigint} other
    * @returns {boolean|undefined} true if equal, false if not equal, undefined
    *  if not comparable.
    */
@@ -4097,7 +4171,7 @@ class FP_Decimal_Precise extends FP_Decimal {
   /**
    * Determines numeric equivalence with another value.
    * Compares values rounded to the lesser of the two decimal precisions.
-   * @param {FP_Decimal|Decimal|number} other
+   * @param {FP_Decimal|Decimal|number|bigint} other
    * @returns {boolean} true if the values are equivalent, false otherwise.
    */
   equivalentTo(other) {
@@ -4159,7 +4233,9 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Converts another value to a decimal.js Decimal for arithmetic.
-   * @param {FP_Decimal|Decimal|number|bigint|string} other
+   * Strings are not converted: FHIRPath has no implicit conversion from
+   * String to a number.
+   * @param {FP_Decimal|Decimal|number|bigint} other
    * @returns {Decimal}
    * @throws {DecimalConversionError} if the value cannot be converted.
    * @private
@@ -4173,15 +4249,8 @@ class FP_Decimal_Precise extends FP_Decimal {
       return new Decimal(other.value);
     } else {
       const typeOfOther = typeof other;
-      if (typeOfOther === 'string') {
-        if (DECIMAL_STRING_RE.test(other)) {
-          return new Decimal(other);
-        }
-      } else {
-        try {
-          return new Decimal(other);
-          /* eslint-disable-next-line no-empty */
-        } catch {}
+      if (typeOfOther === 'number' || typeOfOther === 'bigint') {
+        return new Decimal(other);
       }
       throw new DecimalConversionError(
         `Cannot convert ${typeOfOther} to Decimal`);
@@ -4203,6 +4272,7 @@ module.exports = {
   FP_Decimal_Native,
   FP_Decimal_Precise,
   DecimalConversionError,
+  TimeUnitError,
   timeRE,
   dateTimeRE,
   dateRE,

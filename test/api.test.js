@@ -1233,6 +1233,63 @@ describe('Decimal string conversion parity', () => {
 });
 
 
+describe('FP_Decimal methods do not accept numeric strings', () => {
+  const decimalClasses = [
+    ['FP_Decimal_Native', FP_Decimal_Native],
+    ['FP_Decimal_Precise', FP_Decimal_Precise]
+  ];
+
+  describe.each(decimalClasses)('%s', (_name, DecimalClass) => {
+
+    it.each(['plus', 'minus', 'mul', 'div', 'divToInt', 'mod'])(
+      '%s() throws a DecimalConversionError', (method) => {
+        expect(() => DecimalClass.getDecimal(1.5)[method]('1.5'))
+          .toThrow(DecimalConversionError);
+      });
+
+
+    it('equals() returns undefined', () => {
+      expect(DecimalClass.getDecimal(1.5).equals('1.5')).toBeUndefined();
+    });
+
+
+    it('compare() returns null', () => {
+      expect(DecimalClass.getDecimal(1.5).compare('1.5')).toBeNull();
+    });
+
+
+    it('equivalentTo() returns false', () => {
+      expect(DecimalClass.getDecimal(1.5).equivalentTo('1.5')).toBe(false);
+    });
+
+
+    it.each([
+      [1.5, '1.50', true],
+      ['1.3', '1.25', true],
+      ['1.2', '1.25', false]
+    ])('getDecimal(%p).equivalentTo(getDecimal(%p)) returns %p',
+      (x, y, expected) => {
+        expect(DecimalClass.getDecimal(x)
+          .equivalentTo(DecimalClass.getDecimal(y))).toBe(expected);
+      });
+
+
+    it('equivalentTo() accepts a number and a bigint', () => {
+      expect(DecimalClass.getDecimal(2).equivalentTo(2)).toBe(true);
+      expect(DecimalClass.getDecimal(2).equivalentTo(2n)).toBe(true);
+    });
+
+
+    it.each(decimalClasses)('equivalentTo() accepts an %s', (_name, Other) => {
+      expect(DecimalClass.getDecimal(1.5)
+        .equivalentTo(Other.getDecimal('1.50'))).toBe(true);
+    });
+
+  });
+
+});
+
+
 describe('FP_Decimal round/power/log arguments', () => {
   const observation = {
     resourceType: 'Observation',

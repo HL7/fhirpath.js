@@ -79,7 +79,9 @@ engine.unequival = function(a, b){
  *  - index 2: `true` if operands were exchanged, otherwise `false`
  * @throws {string} If operand types are not comparable under FHIRPath rules.
  *  The message reports the FHIRPath type names of the operands (e.g.
- *  `FHIR.id`, `System.Integer`) rather than their values.
+ *  `FHIR.id`, `System.Integer`) rather than their values; for a FHIR
+ *  Quantity that cannot be converted to a System.Quantity, it also reports
+ *  the reason (e.g. `FHIR.Quantity (non-UCUM)`).
  */
 function typecheckScalars(ctx, a, b){
   // Original operands are kept to report their FHIRPath types on error.
@@ -102,8 +104,9 @@ function typecheckScalars(ctx, a, b){
         // leave a and b as they are, with the FP_Type on the left, so that
         // the FP_Type's compare() method will be used.
       } else {
-        util.raiseError('Type ' + TypeInfo.fromValue(origA) + ' did not ' +
-          'match type ' + TypeInfo.fromValue(origB), 'InequalityExpression');
+        util.raiseError('Type ' + TypeInfo.describeValue(origA) +
+          ' did not match type ' + TypeInfo.describeValue(origB),
+        'InequalityExpression');
       }
     }
   }

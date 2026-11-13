@@ -41,15 +41,15 @@ tests:
   - desc: '** Error multiplying string (1)'
     preciseMath: [false, true]
     expression: s5 * n2
-    error: true
+    error: "Cannot apply '*' to System.String and System.Integer"
   - desc: '** Error multiplying string (2)'
     preciseMath: [false, true]
     expression: n2 * s5
-    error: true
+    error: "Cannot apply '*' to System.Integer and System.String"
   - desc: '** Error multiplying string (3)'
     preciseMath: [false, true]
     expression: s5 * s5
-    error: true
+    error: "Cannot apply '*' to System.String and System.String"
   - desc: '** Error multiplying multi-valued collection (1)'
     expression: n1 * a3
     error: true
@@ -344,11 +344,11 @@ tests:
   - desc: '** Error adding non-matching types'
     preciseMath: [false, true]
     expression: n1 + s5
-    error: true
+    error: "Cannot apply '+' to System.Integer and System.String"
   - desc: '** Error adding non-matching types (2)'
     preciseMath: [false, true]
     expression: s5 + n1
-    error: true
+    error: "Cannot apply '+' to System.String and System.Integer"
   - desc: '** Empty result if one or both operands is empty (1)'
     disable: true
     expression: n1 + n4
@@ -663,9 +663,150 @@ tests:
     expression: >-
       'c' & Patient.name.given[0]
     result: ["c"]
+  - 'group: Unsupported operand types of arithmetic operators':
+    # There is no implicit conversion from String to Integer or Decimal, and
+    # operand types not listed for an operator signal an error, see
+    # https://hl7.org/fhirpath/#math and https://hl7.org/fhirpath/#conversion
+    - desc: '** Number and String'
+      preciseMath: [false, true]
+      expression: 1.5 + '1'
+      error: "Cannot apply '+' to System.Decimal and System.String"
+    - preciseMath: [false, true]
+      expression: 1 - '0.5'
+      error: "Cannot apply '-' to System.Integer and System.String"
+    - preciseMath: [false, true]
+      expression: "'3' - 1"
+      error: "Cannot apply '-' to System.String and System.Integer"
+    - preciseMath: [false, true]
+      expression: "'1' - 2L"
+      error: "Cannot apply '-' to System.String and System.Long"
+    - preciseMath: [false, true]
+      expression: 6 / '2'
+      error: "Cannot apply '/' to System.Integer and System.String"
+    - preciseMath: [false, true]
+      expression: "'6' / 2"
+      error: "Cannot apply '/' to System.String and System.Integer"
+    - desc: '** String and String'
+      preciseMath: [false, true]
+      expression: s5 - s6
+      error: "Cannot apply '-' to System.String and System.String"
+    - desc: '** Quantity and String'
+      preciseMath: [false, true]
+      expression: 5 'mg' + '1'
+      error: "Cannot apply '+' to System.Quantity and System.String"
+    - preciseMath: [false, true]
+      expression: "'1' + 5 'mg'"
+      error: "Cannot apply '+' to System.String and System.Quantity"
+    - preciseMath: [false, true]
+      expression: 5 'mg' - '1'
+      error: "Cannot apply '-' to System.Quantity and System.String"
+    - preciseMath: [false, true]
+      expression: "'1' - 5 'mg'"
+      error: "Cannot apply '-' to System.String and System.Quantity"
+    - preciseMath: [false, true]
+      expression: 5 'mg' * '2'
+      error: "Cannot apply '*' to System.Quantity and System.String"
+    - preciseMath: [false, true]
+      expression: "'2' * 5 'mg'"
+      error: "Cannot apply '*' to System.String and System.Quantity"
+    - preciseMath: [false, true]
+      expression: 5 'mg' / '2'
+      error: "Cannot apply '/' to System.Quantity and System.String"
+    - preciseMath: [false, true]
+      expression: "'2' / 5 'mg'"
+      error: "Cannot apply '/' to System.String and System.Quantity"
+    - desc: '** Date and String'
+      preciseMath: [false, true]
+      expression: "@2020-01-01 + '1'"
+      error: "Cannot apply '+' to System.Date and System.String"
+    - preciseMath: [false, true]
+      expression: "'1' + @2020-01-01"
+      error: "Cannot apply '+' to System.String and System.Date"
+    - preciseMath: [false, true]
+      expression: "@2020-01-01 - '1'"
+      error: "Cannot apply '-' to System.Date and System.String"
+    - desc: '** Boolean and number'
+      preciseMath: [false, true]
+      expression: true + 1
+      error: "Cannot apply '+' to System.Boolean and System.Integer"
+    - preciseMath: [false, true]
+      expression: 1 - false
+      error: "Cannot apply '-' to System.Integer and System.Boolean"
+    - preciseMath: [false, true]
+      expression: true * 2
+      error: "Cannot apply '*' to System.Boolean and System.Integer"
+    - preciseMath: [false, true]
+      expression: 2 / true
+      error: "Cannot apply '/' to System.Integer and System.Boolean"
+    - desc: '** Date/Time operands that are not supported'
+      preciseMath: [false, true]
+      expression: 1 + @2020-01-01
+      error: "Cannot apply '+' to System.Integer and System.Date"
+    - preciseMath: [false, true]
+      expression: 1 - @2020-01-01
+      error: "Cannot apply '-' to System.Integer and System.Date"
+    - preciseMath: [false, true]
+      expression: "@2016-02-02 - @2016-02-01"
+      error: "Cannot apply '-' to System.Date and System.Date"
+    - preciseMath: [false, true]
+      expression: "@2020-01-01 * 2"
+      error: "Cannot apply '*' to System.Date and System.Integer"
+    - preciseMath: [false, true]
+      expression: 1 year * @2020
+      error: "Cannot apply '*' to System.Quantity and System.Date"
+    - preciseMath: [false, true]
+      expression: 2 / @T10:00
+      error: "Cannot apply '/' to System.Integer and System.Time"
+    - desc: '** A number is not a time-valued Quantity'
+      preciseMath: [false, true]
+      expression: "@2020-01-01 + 1"
+      error: "Cannot apply '+' to System.Date and System.Integer"
+    - preciseMath: [false, true]
+      expression: "@2020-01-01 - 1"
+      error: "Cannot apply '-' to System.Date and System.Integer"
+    - preciseMath: [false, true]
+      expression: "@2020-01-01T10:00:00 - 1.5"
+      error: "Cannot apply '-' to System.DateTime and System.Decimal"
+    - preciseMath: [false, true]
+      expression: "@T10:00 + 1L"
+      error: "Cannot apply '+' to System.Time and System.Long"
+    - desc: '** A Quantity that is not a calendar duration'
+      preciseMath: [false, true]
+      expression: "@2018 - 5 'mg'"
+      error: "Cannot apply '-' to System.Date and System.Quantity (not a calendar duration)"
+    - preciseMath: [false, true]
+      expression: "1 'mo' + @2018"
+      error: "Cannot apply '+' to System.Quantity (not a calendar duration) and System.Date"
+    - desc: '** A Quantity with a unit above hours for a Time'
+      preciseMath: [false, true]
+      expression: "@T10:00 - 1 'd'"
+      error: "Cannot apply '-' to System.Time and System.Quantity (unit above hours)"
+    - preciseMath: [false, true]
+      expression: "@T10:00 + 1 year"
+      error: "Cannot apply '+' to System.Time and System.Quantity (unit above hours)"
+    - preciseMath: [false, true]
+      expression: "1 'd' + @T10:00"
+      error: "Cannot apply '+' to System.Quantity (unit above hours) and System.Time"
+    - desc: '** FHIR date/time and Quantity types are reported by name'
+      preciseMath: [false, true]
+      inputfile: observation-example.json
+      model: r4
+      expression: Observation.effective + Observation.value
+      error: "Cannot apply '+' to FHIR.dateTime and FHIR.Quantity (not a calendar duration)"
+    - desc: '** FHIR types are reported by name'
+      preciseMath: [false, true]
+      inputfile: patient-example.json
+      model: r4
+      expression: Patient.name.given.first() * 2
+      error: "Cannot apply '*' to FHIR.string and System.Integer"
+    - preciseMath: [false, true]
+      inputfile: patient-example.json
+      model: r4
+      expression: 2 / Patient.active
+      error: "Cannot apply '/' to System.Integer and FHIR.boolean"
   - 'group:  6.7 Date/Time Arithmetic':
     - expression: "@2018 + 1 'a' = @2019"
-      error: true
+      error: "Cannot apply '+' to System.Date and System.Quantity (not a calendar duration)"
     - expression: "@2018 + 1 year"
       result: ['2019']
     - expression: "@2016 + 364 days"
@@ -720,9 +861,9 @@ tests:
     - expression: "1 year + @2016-02-29"
       result: ['2017-02-28']
     - expression: "@2016-02-29 + @2016-02-29"
-      error: true
+      error: "Cannot apply '+' to System.Date and System.Date"
     - expression: "1 year - @2016-02-29"
-      error: true
+      error: "Cannot apply '-' to System.Quantity and System.Date"
     - expression: "@2016-01-31 + 1 month"
       result: ['2016-02-29']
     - expression: "@2016-01-31 + 1 month + 1 day"
@@ -840,7 +981,7 @@ tests:
     - desc: '** Do not convert a resource node value to Date without model'
       expression: "Patient.birthDate + 1 day = @1974-12-26"
       inputfile: patient-example.json
-      error: true
+      error: "Cannot apply '+' to System.String and System.Quantity"
 
 subject:
   resourceType: MathTestData
