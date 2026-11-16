@@ -164,7 +164,7 @@ engine.invocationTable = {
   replace:        {fn: strings.replace,          arity: {2: ["String", "String"]}},
   matches:        {fn: strings.matches,          arity: {1: ["String"], 2: ["String", "String"]}},
   matchesFull:    {fn: strings.matchesFull,      arity: {1: ["String"], 2: ["String", "String"]}},
-  replaceMatches: {fn: strings.replaceMatches,   arity: {2: ["String", "String"]}},
+  replaceMatches: {fn: strings.replaceMatches,   arity: {2: ["String", "String"], 3: ["String", "String", "String"]}},
   length:         {fn: strings.length },
   toChars:        {fn: strings.toChars },
   join:           {fn: strings.joinFn,           arity: {0: [], 1: ["String"]}},

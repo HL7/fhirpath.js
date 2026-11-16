@@ -2363,7 +2363,6 @@ tests:
         result:
           - abc
         model: r4
-        disable: true
       - desc: '** testReplaceMatches3'
         inputfile: patient-example.json
         expression: '''123456''.replaceMatches(''234'', '''')'

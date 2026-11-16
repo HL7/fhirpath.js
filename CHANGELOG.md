@@ -3,7 +3,11 @@
 This log documents significant changes for each release.  This project follows
 [Semantic Versioning](http://semver.org/).
 
-## [6.0.0] - 2026-11-13
+## [6.0.0] - 2026-11-16
+### Added
+- `replaceMatches()` accepts an optional `flags` argument (`i`, `m`), like
+  `matches()`, e.g. `'Hi hi'.replaceMatches('HI', 'x', 'i')` returns `'x x'`.
+
 ### Changed
 - `iif()` now follows the specification: it signals an error when its input or
   criterion has more than one item, and treats a single non-Boolean criterion as
@@ -20,6 +24,10 @@ This log documents significant changes for each release.  This project follows
   `Cannot apply '+' to System.Integer and System.String`. For a FHIR
   Quantity that cannot be converted to a System.Quantity, the reason is
   added, e.g. `FHIR.Quantity (non-UCUM)`.
+- `replaceMatches()` uses single-line mode, like `matches()`: `.` also
+  matches newlines, so `'a\nb'.replaceMatches('a.b', 'x')` returns `'x'`.
+- Flag errors from `matches()` and `matchesFull()` name the function, e.g.
+  `matches() flags must only contain i and/or m`.
 
 ### Fixed
 - Error messages for `in`, `+`, and `%factory.Identifier()` now name the
@@ -34,6 +42,8 @@ This log documents significant changes for each release.  This project follows
 - `round()` with a very large precision returns the input; previously it
   returned `NaN` for a precision above 308, or, with `preciseMath`,
   signaled an error above 10^9.
+- `replaceMatches()` with an empty-string regex returns the input unchanged,
+  e.g. `'abc'.replaceMatches('', 'x')` returns `'abc'`.
 
 ## [5.2.3] - 2026-10-27
 ### Fixed
