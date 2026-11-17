@@ -3177,8 +3177,8 @@ class DecimalConversionError extends Error {
 
 
 /**
- * An error thrown when a Quantity cannot be added to or subtracted from a
- * Date, DateTime, or Time because of its unit. The `reason` is used by the
+ * An error indicating that a Quantity cannot be added to or subtracted from
+ * a Date, DateTime, or Time because of its unit. The `reason` is used by the
  * arithmetic operators to report the operand types, e.g.
  * `System.Quantity (not a calendar duration)`.
  * This class is internal: it is not exported from `src/fhirpath.js` and is
