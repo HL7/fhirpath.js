@@ -335,7 +335,7 @@ function resolveRegexFlags(flags, fnName) {
  * Creates a RegExp in single-line mode, emulating dotAll when the
  * environment does not support the 's' flag.
  * @param {string} pattern - regular expression pattern.
- * @param {string} jsFlags - JavaScript RegExp flags (must include 's').
+ * @param {string} jsFlags - JavaScript RegExp flags.
  * @returns {RegExp} the regular expression.
  */
 function createSingleLineRegExp(pattern, jsFlags) {
