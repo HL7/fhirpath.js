@@ -426,9 +426,17 @@ tests:
     expression: "'abc'.replaceMatches('', 'x', 'i')"
     result: ['abc']
 
+  - desc: '** replaceMatches with another zero-width regex'
+    expression: "'abc'.replaceMatches('z*', 'x')"
+    result: ['xaxbxcx']
+
   - desc: '** replaceMatches uses single-line mode'
     expression: "'first line\nsecond line'.replaceMatches('line.second', '-')"
     result: ['first - line']
+
+  - desc: '** replaceMatches keeps single-line mode with flags'
+    expression: "'A\nb'.replaceMatches('a.b', 'x', 'i')"
+    result: ['x']
 
   - desc: '** replaceMatches with flags - case insensitive'
     expression: "'Hello hello'.replaceMatches('HELLO', 'x', 'i')"
