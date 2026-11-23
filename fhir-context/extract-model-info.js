@@ -140,10 +140,10 @@ for (let f of choiceTypeFiles) {
   // field, if any.
   let currentResource;
   function visitNode(n) {
-    if ( f !== 'profiles-others.json'
-         && ['resource', 'datatype', 'complex-type', 'primitive-type']
-            .some(i => i === n.kind)
-         && n.name && (n.baseDefinition || n.base) ) {
+    if (f !== 'profiles-others.json' &&
+      ['resource', 'datatype', 'complex-type', 'primitive-type']
+        .some(i => i === n.kind) &&
+      n.name && (n.baseDefinition || n.base)) {
       const type = n.name;
       const baseUrl = n.baseDefinition || n.base;
       if (type2Parent[type]) {
@@ -169,7 +169,7 @@ for (let f of choiceTypeFiles) {
         let refID = n.contentReference.slice(1);
         // The content references point to IDs, and we want the path, which is
         // the same except for slice labels.  Remove those.
-        refID = refID.replace(/:[^\.]+/g, '');
+        refID = refID.replace(/:[^.]+/g, '');
         pathsDefinedElsewhere[n.path] = refID;
       }
 
@@ -229,7 +229,7 @@ for (let f of choiceTypeFiles) {
         // Check sub-nodes that are objects or arrays
         if (Array.isArray(n)) {
           for (let e of n)
-           visitNode(e);
+            visitNode(e);
         }
         else if (typeof n === "object") {
           for (let k of Object.keys(n))

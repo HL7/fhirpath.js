@@ -3,44 +3,6 @@ const misc = require("./misc");
 
 const engine = {};
 
-// Cache for rewritten RegExp patterns
-const cachedRegExp = Object.create(null);
-
-
-/**
- * Rewrites RegExp pattern to support single-line mode (dotAll) in IE11:
- * To do that we replace "." with "[^]" in source RegExp pattern,
- * except where "." is escaped or is inside unescaped [].
- * Another way to do the same is using package regexpu-core
- * or packages regjsparser/regjsgen.
- * @param {string} pattern - source RegExp pattern.
- * @returns {string} the rewritten pattern.
- */
-function rewritePatternForDotAll(pattern) {
-  if (!cachedRegExp[pattern]) {
-    cachedRegExp[pattern] = pattern.replace(/\./g, (_, offset, entirePattern) => {
-      // The preceding part of the string
-      const precedingPart = entirePattern.substr(0, offset);
-      // The preceding part of the string without escaped characters: '\', '[' or ']'
-      const cleanPrecedingPart = precedingPart
-        .replace(/\\\\/g, '')
-        .replace(/\\[\][]/g, '');
-      // Check if '.' is escaped
-      const escaped = cleanPrecedingPart[cleanPrecedingPart.length - 1] === '\\';
-      // The last index of unescaped '['
-      const lastIndexOfOpenBracket = cleanPrecedingPart.lastIndexOf('[');
-      // The last index of unescaped ']'
-      const lastIndexOfCloseBracket = cleanPrecedingPart.lastIndexOf(']');
-      return escaped ||
-        (lastIndexOfOpenBracket > lastIndexOfCloseBracket)
-        ? '.'
-        : '[^]';
-    });
-  }
-
-  return cachedRegExp[pattern];
-}
-
 
 /**
  * Implements the FHIRPath `indexOf(substring)` function.
@@ -290,9 +252,6 @@ engine.decodeFn = function (coll, format) {
   return [];
 };
 
-// Check if dotAll is supported.
-// See https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/dotAll for details.
-const dotAllIsSupported = (new RegExp('')).dotAll === false;
 
 /**
  * Converts FHIRPath regex flags to JavaScript RegExp flags.
@@ -332,20 +291,6 @@ function resolveRegexFlags(flags, fnName) {
 
 
 /**
- * Creates a RegExp in single-line mode, emulating dotAll when the
- * environment does not support the 's' flag.
- * @param {string} pattern - regular expression pattern.
- * @param {string} jsFlags - JavaScript RegExp flags.
- * @returns {RegExp} the regular expression.
- */
-function createSingleLineRegExp(pattern, jsFlags) {
-  return dotAllIsSupported
-    ? new RegExp(pattern, jsFlags)
-    : new RegExp(rewritePatternForDotAll(pattern), jsFlags.replace('s', ''));
-}
-
-
-/**
  * Implements the FHIRPath `matches(regex[, flags])` function.
  * See https://hl7.org/fhirpath/#matchesregex-string-boolean.
  * @param {Array} coll - input collection.
@@ -359,7 +304,7 @@ engine.matches = function (coll, regex, flags) {
     return [];
   }
   const jsFlags = resolveRegexFlags(flags, 'matches');
-  return createSingleLineRegExp(regex, jsFlags).test(str);
+  return new RegExp(regex, jsFlags).test(str);
 };
 
 
@@ -382,7 +327,7 @@ engine.matchesFull = function (coll, regex, flags) {
   }
   const fullRegex = '^(?:' + regex + ')$';
   const jsFlags = resolveRegexFlags(flags, 'matchesFull');
-  return createSingleLineRegExp(fullRegex, jsFlags).test(str);
+  return new RegExp(fullRegex, jsFlags).test(str);
 };
 
 
@@ -428,7 +373,7 @@ engine.replaceMatches = function (coll, regex, repl, flags) {
   if (regex === '') {
     return str;
   }
-  return str.replace(createSingleLineRegExp(regex, 'g' + jsFlags), repl);
+  return str.replace(new RegExp(regex, 'g' + jsFlags), repl);
 };
 
 

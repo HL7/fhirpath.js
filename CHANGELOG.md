@@ -7,7 +7,6 @@ This log documents significant changes for each release.  This project follows
 ### Added
 - `replaceMatches()` accepts an optional `flags` argument (`i`, `m`), like
   `matches()`, e.g. `'Hi hi'.replaceMatches('HI', 'x', 'i')` returns `'x x'`.
-
 ### Changed
 - `iif()` now follows the specification: it signals an error when its input or
   criterion has more than one item, and treats a single non-Boolean criterion as
@@ -28,7 +27,16 @@ This log documents significant changes for each release.  This project follows
   matches newlines, so `'a\nb'.replaceMatches('a.b', 'x')` returns `'x'`.
 - Flag errors from `matches()` and `matchesFull()` name the function, e.g.
   `matches() flags must only contain i and/or m`.
-
+### Removed
+- Support for Internet Explorer 11. The browser build (`browser-build/`)
+  now targets ES2020 (Chrome/Edge 80+, Firefox 78+, Safari 14+) and is
+  built with esbuild instead of Babel.
+- The package no longer installs global polyfills for
+  `String.prototype.startsWith()`, `endsWith()`, `includes()`,
+  `Number.isInteger()`, `Object.assign()`, `btoa()`, and `atob()`; all
+  supported environments (Node.js 20+, ES2020 browsers) provide them
+  natively. Note: applications targeting older environments need to provide
+  their own polyfills and transpile the package, which uses ES2022 syntax.
 ### Fixed
 - Error messages for `in`, `+`, and `%factory.Identifier()` now name the
   correct operand, operator, and function signature.

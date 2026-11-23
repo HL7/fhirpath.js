@@ -7,9 +7,7 @@
  * can be found in the LICENSE.txt file in the project root.
  */
 exports.atn = require('antlr4/src/antlr4/atn/index');
-exports.codepointat = require('antlr4/src/antlr4/polyfills/codepointat');
 exports.dfa = require('antlr4/src/antlr4/dfa/index');
-exports.fromcodepoint = require('antlr4/src/antlr4/polyfills/fromcodepoint');
 exports.tree = require('antlr4/src/antlr4/tree/index');
 exports.error = require('antlr4/src/antlr4/error/index');
 exports.Token = require('antlr4/src/antlr4/Token').Token;

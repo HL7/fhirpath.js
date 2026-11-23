@@ -77,6 +77,10 @@
   `skipLibCheck: false`), `npm run test:attw` (`attw --pack .`), and
   `npm run test:esm` (`test/esm/smoke.mjs`, imports `fhirpath` and each
   `fhirpath/fhir-context/*` by package name; `pretest:esm` rebuilds `esm/`).
+- Browser bundle check: `npm run build` runs
+  `es-check es2020 --checkFeatures` on `browser-build/*.min.js` after
+  webpack and before zipping (a heuristic backstop; see the ES2020 notes
+  under "Conventions to preserve when editing").
 - End-to-end browser checks run via Cypress under `test/cypress/` (script:
   `npm run test:e2e`, which builds the demo first).
 
@@ -85,23 +89,26 @@
 - Install: `npm install` (if `node` is missing in this environment, run
   `source bashrc.fhirpath` and retry). Requires Node >= 20 (`engines`);
   the `prepare` script runs `npm run build:esm` automatically.
-- Lint: `npm run lint` (targets `src/parser/index.js`, `src/*.js`,
-  `src/*.mjs`, `fhir-context/*/index.mjs`, `converter/`).
+- Lint: `npm run lint` (targets `src/parser/*.js`, `src/*.js`,
+  `src/*.mjs`, `fhir-context/`, `converter/`).
 - Unit tests: `npm run test:unit`; debugger mode: `npm run test:unit:debug`.
 - Type tests: `npm run test:tsd`, `npm run test:types-resolution`,
   `npm run test:types-decl`, `npm run test:attw`.
 - ESM bundle: `npm run build:esm` (outputs `esm/fhirpath.mjs` + `.map`; fails
   on any unsilenced esbuild warning). ESM smoke test: `npm run test:esm`.
 - Demo build: `npm run build:demo` (`npm run build` + `npm ci` in `demo/` +
-  `demo` webpack build). The root `npm install` does not install the demo's
-  node modules; run `npm run build:demo` before `npm --prefix demo run start`.
+  `demo` webpack build + `es-check es2020` on `demo/build/app.js`; the demo
+  webpack config does not downlevel code). The root `npm install` does not
+  install the demo's node modules; run `npm run build:demo` before
+  `npm --prefix demo run start`.
 - E2E tests: `npm run test:e2e` (builds demo + runs Cypress).
 - Full CI-like local run: `npm test` (lint + tsd + types-resolution +
-  types-decl + attw + unit + esm + e2e).
+  types-decl + attw + unit + esm + e2e; e2e runs `npm run build`, including
+  its browser bundle check).
 - Parser regeneration: `npm run generateParser` (uses `src/parser/FHIRPath.g4`,
   `antlr-4.9.3-complete.jar`, then `scripts/fix-parser-imports.js`).
-- Browser artifacts: `npm run build` (webpack outputs in `browser-build/`, plus
-  zipped distributable).
+- Browser artifacts: `npm run build` (webpack outputs in `browser-build/`,
+  the es-check browser bundle check, then the zipped distributable).
 - Performance comparison: `npm run compare-performance` (`test/benchmark.js`).
   Use `-- -r <git-ref>` to compare against a local baseline commit and check the
   generated report at `test/benchmark/results/compare-performance-report.html`.
@@ -120,9 +127,26 @@
 - Use CommonJS (`require`/`module.exports`) and 2-space indentation (see
   `eslint.config.js`). `.mjs` files are only thin ESM wrappers over CJS
   modules; keep logic in the `.js` files.
-- The browser build still targets IE11: do not pass an iterable to
-  `new Set(...)`/`new Map(...)` (enforced by `no-restricted-syntax` in
-  `eslint.config.js`); populate via `.add()`/`.set()` instead.
+- Only the browser build (`browser-build/webpack.config.js`,
+  `esbuild-loader`) is downleveled to ES2020; `src/` and `fhir-context/` ship
+  untranspiled to npm (CommonJS and the `esm/` bundle), so the npm package
+  needs ES2022 syntax support (`src/` and the generated parser already use
+  class fields). Only the ES2021/ES2022 syntax listed in
+  `DOWNLEVELED_SYNTAX_RULES` (`eslint.config.js`; class fields, private
+  members, static blocks, logical assignment, numeric separators) may be
+  used; everything else must be ES2020. No polyfills for post-ES2020
+  built-ins (including Intl APIs) are included, so do not use them (e.g.
+  `Array.prototype.at`, `Object.hasOwn`, `String.prototype.replaceAll`,
+  `Intl.Segmenter`).
+  `npm run lint` enforces this in `src/` and `fhir-context/` via
+  `eslint-plugin-es-x` (`flat/restrict-to-es2020` and
+  `flat/restrict-to-es2020-intl-api`, aggressive mode).
+  The es-check step of `npm run build` is only a heuristic backstop for
+  the bundles, mainly for dependencies, and can miss instance methods such
+  as `.at()`. Iterator helpers (`Iterator.prototype.map` etc.) are not
+  linted because of false positives on arrays; avoid them too. If a non-Set
+  `union` member is reported, suppress `es-x/no-set-prototype-union` on that
+  line.
 - When generating code, keep lines to no more than 80 characters when practical.
 - Use modern JavaScript syntax (`const`/`let`, arrow functions, destructuring)
   where it matches existing files.

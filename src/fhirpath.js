@@ -34,7 +34,6 @@ const util = require("./utilities");
 // Cannot use util.hasOwnProperty directly because it triggers the error:
 // "Do not access Object.prototype method 'hasOwnProperty' from target object"
 const { hasOwnProperty } = util;
-require("./polyfill");
 const constants = require('./constants');
 
 let engine    = {}; // the object with all FHIRPath functions and operations
@@ -118,6 +117,7 @@ engine.invocationTable = {
   take:         {fn: filtering.takeFn, arity: {1: ["Integer"]}},
   skip:         {fn: filtering.skipFn, arity: {1: ["Integer"]}},
   combine:      {fn: combining.combineFn, arity: {1: ["AnyAtRoot"]}},
+  // eslint-disable-next-line es-x/no-set-prototype-union -- not a Set
   union:        {fn: combining.union,   arity: {1: ["AnyAtRoot"]}},
   intersect:    {fn: combining.intersect,   arity: {1: ["AnyAtRoot"]}},
   exclude:      {fn: combining.exclude,   arity: {1: ["AnyAtRoot"]}},
@@ -207,6 +207,7 @@ engine.invocationTable = {
   children:        {fn: navigation.children },
   descendants:     {fn: navigation.descendants },
 
+  // eslint-disable-next-line es-x/no-set-prototype-union -- not a Set
   "|":          {fn: combining.union,   arity: {2: ["Any", "Any"]}},
   "=":          {fn: equality.equal,   arity: {2: ["Any", "Any"]}, nullable: true},
   "!=":         {fn: equality.unequal,   arity: {2: ["Any", "Any"]}, nullable: true},

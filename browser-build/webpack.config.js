@@ -8,7 +8,7 @@ const path = require('path');
 function makeBaseConfig() {
   return {
     mode: 'production',
-    target: "es5",
+    target: ['web', 'es2020'],
     devtool: 'source-map',
     output: {
       libraryTarget: 'window',
@@ -18,19 +18,11 @@ function makeBaseConfig() {
     module: {
       rules: [
         {
-          test: /\.m?js$/,
-          exclude: /(node_modules\/(?!@lhncbc|antlr4)|bower_components)/,
-          use: {
-            loader: 'babel-loader',
-            options: {
-              presets: [['@babel/preset-env',
-                {
-                  targets: {
-                    browsers: 'ie >= 11'
-                  }
-                }
-              ]]
-            }
+          // Downlevel the source and bundled dependencies to ES2020 syntax.
+          test: /\.[cm]?js$/,
+          loader: 'esbuild-loader',
+          options: {
+            target: 'es2020'
           }
         },
         {

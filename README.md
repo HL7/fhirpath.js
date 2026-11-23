@@ -75,6 +75,10 @@ file, fhirpath.min.js, which defines a global "fhirpath" variable, which you can
 then use as shown below.  Note that this file is UTF-8 encoded, and the script
 needs to be loaded as such.  For an example, see the
 browser-build/test/index.html file, which sets the page to be UTF-8.
+The browser build targets ES2020 (Chrome/Edge 80+, Firefox 78+, Safari 14+);
+Internet Explorer is not supported. The npm package itself (its CommonJS and
+ESM entry points) is not transpiled and needs ES2022 syntax support, so
+bundlers that target older browsers must transpile it.
 
 For FHIR-specific features (e.g. handling of choice type fields), you will also
 want to include a second file with the desired FHIR version model data, e.g.

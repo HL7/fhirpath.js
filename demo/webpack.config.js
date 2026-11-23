@@ -9,26 +9,10 @@ module.exports = {
     static: './build',
     allowedHosts: 'all'
   },
-  target: "es5",
+  target: ['web', 'es2020'],
   devtool: 'source-map',
   module: {
     rules: [
-      {
-        test: /\.m?js$/,
-        exclude: /(node_modules|browser-build|bower_components)/,
-        use: {
-          loader: 'babel-loader',
-          options: {
-            presets: [['@babel/preset-env',
-              {
-                targets: {
-                  browsers: 'ie >= 11'
-                }
-              }
-            ]]
-          }
-        }
-      },
       {
         test: /\.css$/,
         use: [

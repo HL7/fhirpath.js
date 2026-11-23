@@ -14,10 +14,9 @@
  */
 function updateWithGeneratedData(modelInfo) {
   // Generate a set of available data types
-  modelInfo.availableTypes = new Set();
-  // IE11 probably doesn't support `new Set(iterable)`
-  Object.keys(modelInfo.type2Parent).forEach(i => modelInfo.availableTypes.add(i));
-  Object.values(modelInfo.type2Parent).forEach(i => modelInfo.availableTypes.add(i));
+  modelInfo.availableTypes = new Set(Object.keys(modelInfo.type2Parent));
+  Object.values(modelInfo.type2Parent)
+    .forEach(i => modelInfo.availableTypes.add(i));
 
   // Generate a hash map to map paths to data types excluding "BackboneElement" and "Element".
   modelInfo.path2TypeWithoutElements = {};
