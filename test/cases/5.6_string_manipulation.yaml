@@ -530,6 +530,14 @@ tests:
     expression: "'test'.encode('hex')"
     result: ['74657374']
 
+  - desc: hex encodes ASCII control bytes using two digits
+    expression: "'A\\n\\t'.encode('hex')"
+    result: ['410a09']
+
+  - desc: hex encodes UTF-8 bytes with lowercase digits
+    expression: "'café'.encode('hex')"
+    result: ['636166c3a9']
+
   - desc: '** testEncodeDecode 3e'
     expression: "'subjects?_d'.encode('base64')"
     result: ['c3ViamVjdHM/X2Q=']
@@ -546,6 +554,14 @@ tests:
   - desc: '** testEncodeDecode 2u'
     expression: "'74657374'.decode('hex')"
     result: ['test']
+
+  - desc: hex round-trips control bytes and UTF-8
+    expression: "'café\\n'.encode('hex').decode('hex')"
+    result: ["café\n"]
+
+  - desc: hex decodes an empty string as an empty string
+    expression: "''.decode('hex')"
+    result: ['']
 
   - desc: '** testEncodeDecode 3u'
     expression: "'c3ViamVjdHM/X2Q='.decode('base64')"
