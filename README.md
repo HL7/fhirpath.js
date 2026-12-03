@@ -796,6 +796,10 @@ Supported [Type Factory APIs](https://hl7.org/fhir/fhirpath.html#factory):
 This section is for people doing development on this package (as opposed to
 using the package).
 
+Use Node.js 22.21.1 for development, matching `bashrc.fhirpath` and CI.
+The ESLint plugin requires Node.js `^20.19.0 || >=22.12.0`, while the
+package's runtime requirement remains Node.js >= 20.
+
 If you need to regenerate the parser from the ANTLR4 grammar (which is in
 parser/FHIRPath.g4), first download the
 ANTLR4 library from http://www.antlr.org/download/antlr-4.7.1-complete.jar into

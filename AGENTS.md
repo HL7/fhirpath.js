@@ -87,8 +87,10 @@
 ## Build/dev commands you will actually use
 
 - Install: `npm install` (if `node` is missing in this environment, run
-  `source bashrc.fhirpath` and retry). Requires Node >= 20 (`engines`);
-  the `prepare` script runs `npm run build:esm` automatically.
+  `source bashrc.fhirpath` and retry). Use Node 22.21.1 for development,
+  matching `bashrc.fhirpath` and CI. The ESLint plugin requires Node
+  `^20.19.0 || >=22.12.0`; the package runtime requirement remains Node >= 20
+  (`engines`). The `prepare` script runs `npm run build:esm` automatically.
 - Lint: `npm run lint` (targets `src/parser/*.js`, `src/*.js`,
   `src/*.mjs`, `fhir-context/`, `converter/`).
 - Unit tests: `npm run test:unit`; debugger mode: `npm run test:unit:debug`.
