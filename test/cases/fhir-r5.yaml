@@ -1632,7 +1632,6 @@ tests:
         result:
           - true
         model: r5
-        disable: true
       - desc: '** equality with unit conversion: calendar units'
         inputfile: patient-example.json
         expression: 7 days = 1 week
