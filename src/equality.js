@@ -2,7 +2,7 @@
 
 const util = require("./utilities");
 const { deepEqual } = require('./deep-equal');
-const { FP_Type, FP_Quantity, FP_Decimal, TypeInfo, isNumberValue } = require('./types');
+const { FP_Type, FP_Quantity, TypeInfo, isNumberValue } = require('./types');
 
 const engine = {};
 
