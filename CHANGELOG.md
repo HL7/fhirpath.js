@@ -27,9 +27,7 @@ This log documents significant changes for each release.  This project follows
   `Cannot apply '+' to System.Integer and System.String`. For a FHIR
   Quantity that cannot be converted to a System.Quantity, the reason is
   added, e.g. `FHIR.Quantity (non-UCUM)`.
-
 ### Fixed
-
 - Quantity equivalence (`~`, `!~`) follows the FHIRPath specification and
   always returns `true` or `false`: values are converted to the least granular
   unit and compared at the precision of the least precise operand, up to 8
@@ -42,7 +40,7 @@ This log documents significant changes for each release.  This project follows
   `23 ~ 23 '1'` and `2L > 1 '1'` are `true`).
 - Equality, equivalence, and comparison of quantities with different units,
   including special units such as `'Cel'` or `'B[W]'`, give the same result
-  whichever operand comes first (e.g. `0.001 'mm' > 0 'km'` is `true`). Note:
+  whichever operand comes first (e.g. `0 'km' < 0.001 'mm'` is `true`). Note:
   without `preciseMath`, converting to a much more granular unit can add
   floating-point error (e.g. `32.56 'L' = 32560000 'uL'` is `false`).
 - Quantities with special units whose conversion is out of range in one
