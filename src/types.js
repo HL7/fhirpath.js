@@ -1,6 +1,7 @@
 const addMinutes = require('date-fns/add_minutes');
 const ucumUtils = require('@lhncbc/ucum-lhc').UcumLhcUtils.getInstance();
 const numbers = require('./numbers');
+const LruCache = require('./lru-cache');
 // TODO: replace decimal.js with implementation that uses fixed precision
 //  decimal format and implement supports all math operations?
 const Decimal = require('decimal.js');
@@ -365,11 +366,22 @@ class FP_Quantity extends FP_Type_WithContext {
    * Compares this Quantity with another for equality.
    * If the quantities could not be compared, returns undefined, which will be
    * converted to an empty collection in the "doInvoke" function.
+   * A number is treated as a quantity with the unit '1'.
+   * If the units are different and not special, the values are compared in
+   * the more granular unit (see compareUcumQuantities). If one of the
+   * units is special (i.e. has a non-ratio scale, like 'B[W]'), the values
+   * are compared in the special unit, or, if the conversion to it is out of
+   * range (e.g. -1 'W' -> 'B[W]'), in the other unit (see
+   * compareWithSpecialUnits). This way, the result does not depend on the
+   * order of the operands.
    * See https://hl7.org/fhirpath/#equals
    *
-   * @param {FP_Quantity|FP_Decimal|number} otherQuantity - The quantity to compare with
+   * @param {FP_Quantity|FP_Decimal|number|bigint} otherQuantity - The quantity
+   *  to compare with
    * @returns {boolean|undefined} - true if equal, false if not equal, undefined if not
-   *  comparable
+   *  comparable (including the case when the units are not valid or not
+   *  commensurable, or when the conversion between the units failed in both
+   *  directions)
    *
    * @example
    * // Allowed comparisons (≤ week threshold)
@@ -383,18 +395,27 @@ class FP_Quantity extends FP_Type_WithContext {
    * // Disallowed comparisons (> week threshold)
    * (1 month).equals(30 'd') // undefined (not comparable)
    * (1 'a').equals(365 days) // undefined (not comparable)
+   *
+   * @example
+   * // Units that are not commensurable
+   * (1 'cm').equals(1 's') // undefined (not comparable)
+   *
+   * @example
+   * // Out-of-range conversion (-1 'W' -> 'B[W]'), 1 'B[W]' is converted to 10 'W'
+   * (1 'B[W]').equals(-1 'W') // false
    */
   equals(otherQuantity) {
     let normalizedOtherQuantity;
     const thisUnit = this.unit;
-    if (otherQuantity instanceof FP_Decimal || typeof otherQuantity === 'number') {
+    if (isNumberValue(otherQuantity)) {
+      const otherValue = this.ctx.getDecimal(otherQuantity);
       if (thisUnit === "'1'") {
-        return this.value.equals(otherQuantity);
+        return this.value.equals(otherValue);
       }
       // If otherQuantity is a decimal or number, treat it as a UCUM quantity with
       // unit 1
       normalizedOtherQuantity = {
-        value: this.ctx.getDecimal(otherQuantity),
+        value: otherValue,
         unit: '1'
       };
     } else {
@@ -440,53 +461,130 @@ class FP_Quantity extends FP_Type_WithContext {
 
     // General comparison case
     const thisQuantity = FP_Quantity.toUcumQuantity(this.value, thisUnit),
-      convResult = ucumConvertUnitTo(normalizedOtherQuantity.unit, normalizedOtherQuantity.value, thisQuantity.unit);
-
-    if (convResult.status !== 'succeeded') {
-      return false;
-    }
-
-    return thisQuantity.value.equals(convResult.toVal);
+      result = compareUcumQuantities(thisQuantity.value, thisQuantity.unit,
+        normalizedOtherQuantity.value, normalizedOtherQuantity.unit);
+    // If the quantities could not be compared (e.g. the units are not valid or
+    // not commensurable), the result of the comparison is empty.
+    return result === null ? undefined : result === 0;
   }
 
 
   /**
    * Determines if this quantity is equivalent to another quantity.
-   * See https://www.hl7.org/fhirpath/#quantity-equivalence
+   * If the units are different, the value with the more granular unit is
+   * converted to the least granular unit. If the units are equally granular
+   * (e.g. 'mL' and 'cm3', or 'Cel' and 'K'), the value is converted to the unit
+   * of the operand with the lower precision. If the precisions are also equal,
+   * the value with a special unit (e.g. 'B') is converted to the non-special
+   * unit (e.g. '1'); if both units are special or both are not, the value
+   * whose UCUM unit code is greater is converted. This way, the result does
+   * not depend on the order of the operands. The values are then compared
+   * using decimal equivalence, i.e. rounded to the precision of the least
+   * precise operand (but not more than 8 decimal places), where the precision
+   * of the converted value is the precision of the conversion result rounded
+   * to 8 decimal places.
+   * If the value is out of the range of the conversion function between
+   * special units (e.g. -1 'W' -> 'B[W]'), the other value is converted in the
+   * reverse direction instead, so the result does not depend on the order of
+   * the operands.
+   * A number is treated as a quantity with the unit '1'.
+   * Equivalence always returns true or false: quantities with units that are
+   * not valid or not commensurable are not equivalent.
+   * See https://hl7.org/fhirpath/#quantity-equivalence
    *
-   * @param {FP_Quantity} otherQuantity - The quantity to compare with.
-   * @returns {boolean} - Returns true if the quantities are equivalent, false otherwise.
+   * @param {FP_Quantity|FP_Decimal|number|bigint} otherQuantity - The quantity
+   *  to compare with.
+   * @returns {boolean} - true if the quantities are equivalent, false
+   *  otherwise (including the case when the units are not valid or not
+   *  commensurable, or when the conversion between the units failed in both
+   *  directions).
+   *
+   * @example
+   * (4 'g').equivalentTo(4040 'mg') // true: 4 ~ 4.04
+   * (21 'mm').equivalentTo(2 'cm') // true: 2.1 ~ 2
+   * (1 'cm').equivalentTo(1 's') // false (not commensurable)
    */
   equivalentTo(otherQuantity) {
-    if (!(otherQuantity instanceof this.constructor)) {
+    const thisUnit = this.unit;
+    let otherValue, otherUnit;
+    if (otherQuantity instanceof this.constructor) {
+      otherValue = otherQuantity.value;
+      otherUnit = otherQuantity.unit;
+      // If the units are the same, compare the values directly.
+      if (thisUnit === otherUnit) {
+        return this.value.equivalentTo(otherValue);
+      }
+    } else if (isNumberValue(otherQuantity)) {
+      // A number is treated as a quantity with the unit '1'.
+      otherValue = otherQuantity instanceof FP_Decimal ? otherQuantity :
+        this.ctx.getDecimal(otherQuantity);
+      if (thisUnit === "'1'") {
+        return this.value.equivalentTo(otherValue);
+      }
+      otherUnit = "'1'";
+    } else {
       return false;
     }
 
-    // If the units are the same, compare the values directly.
-    if (this.unit === otherQuantity.unit) {
-      return this.value.equivalentTo(otherQuantity.value);
+    const ucumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(thisUnit),
+      otherUcumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(otherUnit);
+    if (ucumUnitCode === otherUcumUnitCode) {
+      // E.g. "1 year ~ 1 'a'"
+      return this.value.equivalentTo(otherValue);
     }
 
-    // Convert both units to their UCUM equivalents and attempt conversion.
-    const ucumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(this.unit),
-      otherUcumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(otherQuantity.unit),
-      convOther = ucumConvertUnitTo(otherUcumUnitCode, otherQuantity.value, ucumUnitCode);
-
-    // If units are not convertible, return false.
-    if (convOther.status !== 'succeeded') {
+    const convInfo = getUcumConversionInfo(otherUcumUnitCode, ucumUnitCode);
+    if (!convInfo) {
+      // The units are not valid or not commensurable, so the quantities are
+      // not equivalent.
       return false;
     }
 
-    // If ucumUnitCode is most granular, use it for equivalence check.
-    if (convOther.toVal.compare(otherQuantity.value) >= 0) {
-      return this.value.equivalentTo(convOther.toVal);
+    // If the units are equally granular (e.g. 'mL' and 'cm3', or 'Cel' and
+    // 'K'), the value is converted to the unit of the operand with the lower
+    // precision. If the precisions are also equal, the value with a special
+    // unit is converted to the non-special unit (e.g. 1 'B' -> 10 '1'), which
+    // matters for units with a non-linear scale. If both units are special or
+    // both are not, the value whose unit code is greater is converted. This
+    // way, the result does not depend on the order of the operands.
+    let convertThis;
+    if (Math.abs(convInfo.ratio - 1) > numbers.PRECISION_STEP) {
+      convertThis = convInfo.ratio > 1;
+    } else {
+      const thisPrecision = this.value.decimalPrecision,
+        otherPrecision = otherValue.decimalPrecision;
+      if (thisPrecision !== otherPrecision) {
+        convertThis = thisPrecision > otherPrecision;
+      } else if (convInfo.toIsSpecial !== convInfo.fromIsSpecial) {
+        convertThis = convInfo.toIsSpecial;
+      } else {
+        convertThis = ucumUnitCode > otherUcumUnitCode;
+      }
     }
+    const thisSide = {value: this.value, unitCode: ucumUnitCode,
+        magnitude: convInfo.toMagnitude},
+      otherSide = {value: otherValue, unitCode: otherUcumUnitCode,
+        magnitude: convInfo.fromMagnitude};
+    // The value of the "source" operand is converted to the unit of the
+    // "target" operand.
+    const [source, target] = convertThis ? [thisSide, otherSide] :
+      [otherSide, thisSide];
 
-    // If otherUcumUnitCode is most granular, use it for equivalence check.
-    // Skip the convThis.status check here because the conversion must succeed.
-    const convThis = ucumConvertUnitTo(ucumUnitCode, this.value, otherUcumUnitCode);
-
-    return convThis.toVal.equivalentTo(otherQuantity.value);
+    let converted = convertForEquivalence(source.value, source.unitCode,
+      source.magnitude, target.unitCode, target.magnitude, convInfo.isSpecial);
+    if (converted !== null) {
+      return target.value.equivalentTo(converted);
+    }
+    if (!convInfo.isSpecial) {
+      return false;
+    }
+    // The value is out of the range of the conversion function between special
+    // units (e.g. -1 'W' -> 'B[W]'), so the conversion in the reverse direction
+    // is used. This way, the result does not depend on the order of
+    // the operands.
+    converted = convertForEquivalence(target.value, target.unitCode,
+      target.magnitude, source.unitCode, source.magnitude, true);
+    return converted !== null && source.value.equivalentTo(converted);
   }
 
   /**
@@ -494,9 +592,17 @@ class FP_Quantity extends FP_Type_WithContext {
    * Returns negative if this < other, positive if this > other, 0 if equal.
    * If the quantities could not be compared, returns null, which will be
    * converted to an empty collection in the "doInvoke" function.
+   * A number is treated as a quantity with the unit '1'.
+   * If the units are different and not special, the values are compared in
+   * the more granular unit (see compareUcumQuantities), so the result does
+   * not depend on the order of the operands.
+   * If one of the units is special (i.e. has a non-ratio scale, like 'B[W]'),
+   * the order is that of the numeric values in the scale of the special unit,
+   * as when the units are the same; the result does not depend on the order
+   * of the operands (see compareWithSpecialUnits).
    * See https://hl7.org/fhirpath/#comparison
    *
-   * @param {FP_Quantity|FP_Decimal|number} otherQuantity
+   * @param {FP_Quantity|FP_Decimal|number|bigint} otherQuantity
    * @return {number|null}
    *
    *  @example
@@ -509,22 +615,27 @@ class FP_Quantity extends FP_Type_WithContext {
    * // Disallowed comparisons (> week threshold)
    * (1 month).compare(30 'd') // null (not comparable)
    * (1 'a').compare(1 day) // null (not comparable)
+   *
+   * @example
+   * // A special unit with a decreasing conversion function: 0.5 '1' is
+   * // 0.301... '[hp\'_X]'
+   * (1 '[hp\'_X]').compare(0.5 '1') // > 0
    */
   compare(otherQuantity) {
     let otherValue;
     let otherUcumUnitCode;
     const thisUnit = this.unit;
-    if (otherQuantity instanceof FP_Decimal || typeof otherQuantity === 'number') {
-      if (thisUnit === "'1'") {
-        return this.value.compare(otherQuantity);
-      }
+    if (isNumberValue(otherQuantity)) {
       otherValue = this.ctx.getDecimal(otherQuantity);
+      if (thisUnit === "'1'") {
+        return this.value.compare(otherValue);
+      }
       otherUcumUnitCode = '1';
     } else {
       const otherUnit = otherQuantity.unit;
       otherValue = otherQuantity.value;
       if (thisUnit === otherUnit) {
-        return this.value.minus(otherValue);
+        return this.value.compare(otherValue);
       }
 
       const thisUnitInSeconds = FP_Quantity._calendarDuration2Seconds[thisUnit];
@@ -536,7 +647,7 @@ class FP_Quantity extends FP_Type_WithContext {
       if (hasIncomparableDurationMix) {
         if (this.hasSameMappedCalendarUnit(otherUnit) ||
           otherQuantity.hasSameMappedCalendarUnit(thisUnit)) {
-          return this.value.minus(otherQuantity.value);
+          return this.value.compare(otherQuantity.value);
         }
         const equivalent = this.getCalendarEquivalent();
         if (equivalent) {
@@ -566,22 +677,19 @@ class FP_Quantity extends FP_Type_WithContext {
       otherUcumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(otherUnit);
     }
 
-    const ucumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(thisUnit),
-      convResult = ucumConvertUnitTo(otherUcumUnitCode, otherValue, ucumUnitCode);
-
-    if (convResult.status !== 'succeeded') {
-      return null;
-    }
-
-    return this.value.compare(convResult.toVal);
+    return compareUcumQuantities(this.value,
+      FP_Quantity.getEquivalentUcumUnitCode(thisUnit), otherValue,
+      otherUcumUnitCode);
   }
 
 
   /**
    * Determines if this Quantity is comparable with another.
+   * A number is treated as a quantity with the unit '1'.
    * See https://hl7.org/fhir/fhirpath.html#fn-comparable
    *
-   * @param {FP_Quantity} otherQuantity - The quantity to check comparability with
+   * @param {FP_Quantity|FP_Decimal|number|bigint} otherQuantity - The quantity
+   *  to check comparability with
    * @returns {boolean} - true if comparable, false otherwise
    *
    * @example
@@ -590,16 +698,13 @@ class FP_Quantity extends FP_Type_WithContext {
    * (1 day).comparable(24 'h') // true (both ≤ week threshold)
    */
   comparable(otherQuantity) {
-    if (otherQuantity instanceof FP_Decimal || typeof otherQuantity === 'number') {
+    if (isNumberValue(otherQuantity)) {
       if (this.unit === "'1'") {
         return true;
       }
-      const convRes = ucumUtils.convertToBaseUnits(
-        this.unit.replace(surroundingApostrophesRegex, ''), 1);
-      if (convRes.status === 'succeeded') {
-        return Object.keys(convRes.unitToExp).length === 0;
-      }
-      return false;
+      // A number is treated as a quantity with the unit '1', so the result is
+      // consistent with equality, equivalence and comparison.
+      return this.comparable(new FP_Quantity(this.ctx, otherQuantity, "'1'"));
     }
     if (otherQuantity instanceof FP_Quantity) {
       const thisUnit = this.unit;
@@ -636,9 +741,13 @@ class FP_Quantity extends FP_Type_WithContext {
         return true;
       }
 
+      // Comparability depends on the units only, so a constant value is used to
+      // avoid failures of conversions between special units (e.g. 'B[W]' and
+      // 'W') that depend on the value (such as the logarithm of a negative one).
       const ucumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(thisUnit),
         otherUcumUnitCode = FP_Quantity.getEquivalentUcumUnitCode(otherUnit),
-        convResult = ucumConvertUnitTo(otherUcumUnitCode, otherQuantity.value, ucumUnitCode);
+        convResult = ucumConvertUnitTo(otherUcumUnitCode,
+          this.ctx.getDecimal(1), ucumUnitCode);
 
       return convResult.status === 'succeeded';
     }
@@ -1231,6 +1340,28 @@ FP_Quantity.toUcumQuantity = function (value, unit) {
 
 
 /**
+ * Checks whether the value is a number (Integer, Long or Decimal) that is
+ * implicitly convertible to a quantity with the unit '1'.
+ * See https://hl7.org/fhirpath/#conversion
+ * @param {*} value - the value to check.
+ * @returns {boolean} true if the value is a number, a bigint or an FP_Decimal.
+ */
+function isNumberValue(value) {
+  return typeof value === 'number' || typeof value === 'bigint' ||
+    value instanceof FP_Decimal;
+}
+
+
+/**
+ * The code that ucumUtils.convertUnitTo returns for a failed conversion whose
+ * result is not a finite number (e.g. the logarithm of a negative value, or an
+ * overflow).
+ * @type {string}
+ */
+const UCUM_OUT_OF_RANGE_CODE = 'out-of-range';
+
+
+/**
  * Wrapper for ucumUtils.convertUnitTo that accepts FP_Decimal values.
  * Converts a quantity from one unit to another, preserving decimal precision if
  * possible.
@@ -1239,7 +1370,11 @@ FP_Quantity.toUcumQuantity = function (value, unit) {
  * @param {FP_Decimal} fromVal - The value to convert (can be FP_Decimal or number).
  * @param {string} toUnitCode - The target unit code.
  * @returns {Object} The conversion result with toVal as FP_Decimal if successful,
- *   or the original ucumUtils result if conversion failed.
+ *   or the original ucumUtils result if conversion failed. If the value is out
+ *   of the range of the conversion function between "special" units (e.g. the
+ *   logarithm of a negative value when converting 'W' to 'B[W]'), ucumUtils
+ *   returns the status 'failed', the code 'out-of-range' and toVal null; in
+ *   this case, the conversion in the reverse direction may still succeed.
  */
 function ucumConvertUnitTo(fromUnitCode, fromVal, toUnitCode) {
   const result = ucumUtils.convertUnitTo(fromUnitCode, fromVal.toNumber(), toUnitCode);
@@ -1264,11 +1399,320 @@ function ucumConvertUnitTo(fromUnitCode, fromVal, toUnitCode) {
 
 
 /**
+ * Cache for getUcumUnitInfo() results.
+ * Keys are unit codes, values are the unit info (or null if the unit is not
+ * valid or cannot be converted to other units). The cache is a bounded LRU, so
+ * its size does not grow without limit when unit codes come from data.
+ * @type {LruCache<string, {magnitude: number, scale: number,
+ *  isSpecial: boolean, isDecreasing: boolean, dimKey: string}|null>}
+ */
+const ucumUnitInfoCache = new LruCache(1000);
+
+
+/**
+ * Returns information about a UCUM unit needed to check commensurability and
+ * to convert values between units: the unit magnitude (as is, not rounded, so
+ * that the conversion result can be rounded once), the scale of the unit
+ * (used to compare the granularity of units; its floating-point noise is
+ * ignored by the comparison), whether the unit is "special" (i.e. has a
+ * non-ratio scale, like 'Cel'), whether the conversion function of a special
+ * unit is decreasing (i.e. a greater value in the unit is a smaller value on
+ * the ratio scale, like for '[pH]' or '[hp\'_X]'), and a key that is equal for
+ * units that can be converted to each other without additional data (such as
+ * molecular weight or charge).
+ * The scale is the magnitude, multiplied for special units by the prefix of the
+ * conversion function (e.g. 0.1 for 'dB', which makes it ten times less than
+ * 'B', although the magnitudes of both units are 1).
+ * The key consists of the dimension vector and the exponents of mole and
+ * equivalents (e.g. 'mol' and '1' have the same dimension vector but cannot
+ * be converted to each other without molecular weight).
+ * Results are cached by the unit code for performance.
+ *
+ * @param {string} unitCode - The unit code.
+ * @returns {{magnitude: number, scale: number, isSpecial: boolean,
+ *  isDecreasing: boolean, dimKey: string}|null} the unit info, or null if the
+ *  unit is not valid, is arbitrary, or has no dimension.
+ */
+function getUcumUnitInfo(unitCode) {
+  let info = ucumUnitInfoCache.get(unitCode);
+  if (info === undefined) {
+    // The same lookup is used by ucumUtils.convertUnitTo.
+    const unit = ucumUtils.getSpecifiedUnit(unitCode, 'convert').unit;
+    if (!unit || unit.isArbitrary_ || !unit.dim_ || unit.dim_.isNull()) {
+      info = null;
+    } else {
+      const isSpecial = !!unit.isSpecial_;
+      info = {
+        magnitude: unit.magnitude_,
+        scale: unit.magnitude_ * (isSpecial ? unit.cnvPfx_ || 1 : 1),
+        isSpecial,
+        isDecreasing: isSpecial &&
+          ucumUtils.convertToBaseUnits(unitCode, 1).magnitude >
+          ucumUtils.convertToBaseUnits(unitCode, 2).magnitude,
+        dimKey: unit.dim_.dimVec_.join(',') + '|' + (unit.moleExp_ || 0) +
+          '|' + (unit.equivalentExp_ || 0)
+      };
+    }
+    ucumUnitInfoCache.set(unitCode, info);
+  }
+  return info;
+}
+
+
+/**
+ * Returns information about the conversion between two UCUM units: the unit
+ * magnitudes and the ratio of the unit scales (not rounded; the ratio
+ * is greater than 1 if the source unit is less granular than the target
+ * unit) and whether the units are "special" (i.e. have a non-ratio scale,
+ * like 'Cel'). The magnitudes are used to convert values between units that
+ * are not special, the ratio is used to determine which unit is less granular.
+ * The information is built from the per-unit data cached by
+ * getUcumUnitInfo().
+ *
+ * @param {string} fromUnitCode - The source unit code.
+ * @param {string} toUnitCode - The target unit code.
+ * @returns {{fromMagnitude: number, toMagnitude: number, ratio: number,
+ *  isSpecial: boolean, fromIsSpecial: boolean, toIsSpecial: boolean}|null}
+ *  the conversion info, or null if the units are not valid or not
+ *  commensurable. "isSpecial" is true if any of the units is special,
+ *  "fromIsSpecial" and "toIsSpecial" indicate whether the source and the target
+ *  unit, respectively, are special.
+ */
+function getUcumConversionInfo(fromUnitCode, toUnitCode) {
+  const fromInfo = getUcumUnitInfo(fromUnitCode),
+    toInfo = getUcumUnitInfo(toUnitCode);
+  if (!fromInfo || !toInfo || fromInfo.dimKey !== toInfo.dimKey) {
+    return null;
+  }
+  return {
+    fromMagnitude: fromInfo.magnitude,
+    toMagnitude: toInfo.magnitude,
+    ratio: fromInfo.scale / toInfo.scale,
+    isSpecial: fromInfo.isSpecial || toInfo.isSpecial,
+    fromIsSpecial: fromInfo.isSpecial,
+    toIsSpecial: toInfo.isSpecial
+  };
+}
+
+
+/**
+ * Converts a value between commensurable UCUM units for the quantity
+ * equivalence check. The result is not rounded to the precision of the input
+ * value (see https://hl7.org/fhirpath/#unit-conversions), but it is rounded to
+ * FP_Decimal.MAX_PRECISION (8) decimal places, the step of the FHIRPath
+ * Decimal type, which is also used by quantity equality. This removes
+ * floating-point noise, so that the precision of the result reflects the
+ * precision of the exact conversion result (e.g. 1 'mL' -> 1 'cm3', not
+ * 0.9999999999999998 'cm3'; 73.4 '[degF]' -> 23 'Cel', not
+ * 23.000000000000057 'Cel'). The unit magnitudes are used as is, so that
+ * magnitudes that do not terminate in decimal (e.g. 1/60 for '/min') are
+ * rounded only once, together with the converted value.
+ * If the rounding cuts off digits that are not floating-point noise, the
+ * precision of the result is set to 8 decimal places, the precision of the
+ * exact conversion result capped at FP_Decimal.MAX_PRECISION (e.g. 1 'ug' ->
+ * 0 'kg' with the precision 8, so that 1 'ug' is not equivalent to
+ * 0.4 'kg').
+ *
+ * @param {FP_Decimal} value - The value to convert.
+ * @param {string} fromUnitCode - The source unit code.
+ * @param {number} fromMagnitude - The magnitude of the source unit.
+ * @param {string} toUnitCode - The target unit code.
+ * @param {number} toMagnitude - The magnitude of the target unit.
+ * @param {boolean} isSpecial - Whether any of the units is "special".
+ * @returns {FP_Decimal|null} the converted value, or null if the conversion
+ *  between special units failed (including the case when the value is out of
+ *  the range of the conversion function, e.g. the logarithm of a negative
+ *  value).
+ */
+function convertForEquivalence(value, fromUnitCode, fromMagnitude,
+  toUnitCode, toMagnitude, isSpecial) {
+  if (isSpecial) {
+    // Conversion between units with non-ratio scales cannot be done using
+    // the magnitudes only.
+    const result = ucumUtils.convertUnitTo(fromUnitCode, value.toNumber(),
+      toUnitCode);
+    if (result.status !== 'succeeded') {
+      return null;
+    }
+    return roundConversionResult(value.constructor, result.toVal);
+  }
+  if (value instanceof FP_Decimal_Native) {
+    return roundConversionResult(FP_Decimal_Native,
+      value.value * fromMagnitude / toMagnitude);
+  }
+  const raw = value.mul(fromMagnitude).div(toMagnitude).value;
+  const rounded = new FP_Decimal_Precise(
+    raw.toDecimalPlaces(FP_Decimal.MAX_PRECISION));
+  if (raw.decimalPlaces() > FP_Decimal.MAX_PRECISION &&
+    raw.toSignificantDigits(numbers.CONVERSION_SIGNIFICANT_DIGITS)
+      .decimalPlaces() > FP_Decimal.MAX_PRECISION) {
+    rounded.decimalPrecision = FP_Decimal.MAX_PRECISION;
+  }
+  return rounded;
+}
+
+
+/**
+ * Rounds a conversion result to FP_Decimal.MAX_PRECISION (8) decimal places
+ * and creates a decimal from it (see convertForEquivalence). If the rounding
+ * cuts off digits that are not floating-point noise, the precision of the
+ * result is set to FP_Decimal.MAX_PRECISION.
+ * @param {typeof FP_Decimal} DecimalClass - the class of the result.
+ * @param {number} raw - the conversion result.
+ * @returns {FP_Decimal} the rounded result.
+ */
+function roundConversionResult(DecimalClass, raw) {
+  const roundedValue = numbers.roundToMaxPrecision(raw),
+    rounded = DecimalClass.getDecimal(roundedValue);
+  if (roundedValue !== raw && numbers.hasDigitsBeyondMaxPrecision(raw)) {
+    rounded.decimalPrecision = FP_Decimal.MAX_PRECISION;
+  }
+  return rounded;
+}
+
+
+/**
+ * Compares two quantities when at least one of their units is "special" (i.e.
+ * has a non-ratio scale, like 'B[W]'), or when the conversion of the other
+ * value to the first unit is out of the range of the conversion function.
+ * The order is that of the numeric values in the scale of the special unit,
+ * as when the units are the same (e.g. 1 '[hp\'_X]' > 0.5 '1', because
+ * 0.5 '1' is 0.301... '[hp\'_X]'). If both units are special, it is the order
+ * in their scales if their conversion functions are both increasing or both
+ * decreasing, otherwise the order in the scale of the unit whose conversion
+ * function is increasing. This way, the result does not depend on the order
+ * of the operands.
+ * The values are compared in the special unit (in the more granular one if
+ * both are special, i.e. the one with the smaller scale, or the one with the
+ * smaller unit code if the scales are equal; see getUcumUnitInfo). If
+ * the conversion to that unit is out of range (e.g. -1 'W' -> 'B[W]'),
+ * the values are compared in the other unit instead, and the result is
+ * negated if the conversion functions of the units go in different
+ * directions.
+ * Equality uses this function as well: the quantities are equal if the result
+ * is 0.
+ *
+ * @param {FP_Decimal} value - the value of the first quantity.
+ * @param {string} unitCode - the UCUM unit code of the first quantity.
+ * @param {FP_Decimal} otherValue - the value of the second quantity.
+ * @param {string} otherUnitCode - the UCUM unit code of the second quantity.
+ * @param {FP_Decimal|null} convertedOtherValue - the value of the second
+ *  quantity converted to the first unit, or null if the conversion is out of
+ *  the range of the conversion function (the UCUM code 'out-of-range').
+ * @returns {number|null} negative if the first quantity is less than the
+ *  second, positive if greater, 0 if equal, or null if the quantities could
+ *  not be compared.
+ */
+function compareWithSpecialUnits(value, unitCode, otherValue, otherUnitCode,
+  convertedOtherValue) {
+  const info = getUcumUnitInfo(unitCode),
+    otherInfo = getUcumUnitInfo(otherUnitCode);
+  if (!info || !otherInfo) {
+    return null;
+  }
+  // Whether the order is that of a scale with a decreasing conversion
+  // function (non-special units have increasing ones).
+  const orderIsDecreasing = info.isSpecial && otherInfo.isSpecial ?
+    info.isDecreasing && otherInfo.isDecreasing :
+    info.isDecreasing || otherInfo.isDecreasing;
+  // Whether the values should be compared in the first unit first. The choice
+  // does not depend on the order of the operands.
+  let inFirstUnit;
+  if (!otherInfo.isSpecial) {
+    inFirstUnit = true;
+  } else if (!info.isSpecial) {
+    inFirstUnit = false;
+  } else {
+    const ratio = info.scale / otherInfo.scale;
+    inFirstUnit = Math.abs(ratio - 1) > numbers.PRECISION_STEP ?
+      ratio < 1 : unitCode < otherUnitCode;
+  }
+  const converted = convertedOtherValue !== null;
+  // The result of the comparison and whether the conversion function of
+  // the unit in which the values are compared is decreasing.
+  let result, scaleIsDecreasing;
+  if (inFirstUnit && converted) {
+    result = value.compare(convertedOtherValue);
+    scaleIsDecreasing = info.isDecreasing;
+  } else {
+    const reverseConvResult = ucumConvertUnitTo(unitCode, value,
+      otherUnitCode);
+    if (reverseConvResult.status === 'succeeded') {
+      result = reverseConvResult.toVal.compare(otherValue);
+      scaleIsDecreasing = otherInfo.isDecreasing;
+    } else if (!inFirstUnit && converted &&
+      reverseConvResult.code === UCUM_OUT_OF_RANGE_CODE) {
+      result = value.compare(convertedOtherValue);
+      scaleIsDecreasing = info.isDecreasing;
+    } else {
+      return null;
+    }
+  }
+  // Comparisons made in a unit whose conversion function goes in
+  // the direction opposite to the order are negated.
+  return scaleIsDecreasing !== orderIsDecreasing && result ? -result : result;
+}
+
+
+/**
+ * Compares two quantities with UCUM units that are not the same. If the units
+ * are not "special", the values are compared in the more granular of the two
+ * units (the one with the smaller magnitude): the value in the less granular
+ * unit is converted, and the values are rounded to 8 decimal places in the
+ * more granular unit. The choice of the unit does not depend on the order of
+ * the operands, so neither does the result. Otherwise, the quantities are
+ * compared by compareWithSpecialUnits().
+ * The UCUM conversion is done once, and the value is converted only in the
+ * selected direction, to avoid extra decimal operations.
+ * Note: with native math, a conversion to a much more granular unit can add
+ * floating-point error beyond 8 decimal places (e.g. 32.56 'L' is not equal
+ * to 32560000 'uL').
+ *
+ * @param {FP_Decimal} value - the value of the first quantity.
+ * @param {string} unitCode - the UCUM unit code of the first quantity.
+ * @param {FP_Decimal} otherValue - the value of the second quantity.
+ * @param {string} otherUnitCode - the UCUM unit code of the second quantity.
+ * @returns {number|null} negative if the first quantity is less than the
+ *  second, positive if greater, 0 if equal, or null if the quantities could
+ *  not be compared (e.g. the units are not valid or not commensurable).
+ */
+function compareUcumQuantities(value, unitCode, otherValue, otherUnitCode) {
+  const result = ucumUtils.convertUnitTo(otherUnitCode, otherValue.toNumber(),
+    unitCode);
+  if (result.status === 'succeeded') {
+    const fromUnit = result.fromUnit, toUnit = result.toUnit;
+    if (!fromUnit.isSpecial_ && !toUnit.isSpecial_) {
+      const magnitude = toUnit.magnitude_,
+        otherMagnitude = fromUnit.magnitude_;
+      // The same conversion as in ucumConvertUnitTo.
+      if (magnitude < otherMagnitude) {
+        return value.compare(
+          otherValue.mul(otherMagnitude).div(magnitude));
+      }
+      if (magnitude > otherMagnitude) {
+        return value.mul(magnitude).div(otherMagnitude).compare(otherValue);
+      }
+      return value.compare(otherValue);
+    }
+    return compareWithSpecialUnits(value, unitCode, otherValue, otherUnitCode,
+      otherValue.constructor.getDecimal(result.toVal));
+  }
+  if (result.code !== UCUM_OUT_OF_RANGE_CODE) {
+    return null;
+  }
+  return compareWithSpecialUnits(value, unitCode, otherValue, otherUnitCode,
+    null);
+}
+
+
+/**
  * Cache for ucumUtils.convertToBaseUnits results.
  * Keys are unit codes, values are the conversion results (or null if failed).
- * @type {Map<string, {unit: string, magnitude: number, fromUnitIsSpecial: boolean}|null>}
+ * The cache is a bounded LRU, so its size does not grow without limit when
+ * unit codes come from data.
+ * @type {LruCache<string, {unit: string, magnitude: number, fromUnitIsSpecial: boolean}|null>}
  */
-const ucumConvertToBaseUnitsCache = new Map();
+const ucumConvertToBaseUnitsCache = new LruCache(1000);
 
 
 /**
@@ -3177,8 +3621,8 @@ class DecimalConversionError extends Error {
 
 
 /**
- * An error thrown when a Quantity cannot be added to or subtracted from a
- * Date, DateTime, or Time because of its unit. The `reason` is used by the
+ * An error indicating that a Quantity cannot be added to or subtracted from
+ * a Date, DateTime, or Time because of its unit. The `reason` is used by the
  * arithmetic operators to report the operand types, e.g.
  * `System.Quantity (not a calendar duration)`.
  * This class is internal: it is not exported from `src/fhirpath.js` and is
@@ -3243,13 +3687,13 @@ class FP_Decimal extends FP_Type {
    * The maximum number of decimal places allowed in FHIRPath.
    * @type {number}
    */
-  static MAX_PRECISION = 8;
+  static MAX_PRECISION = numbers.MAX_PRECISION;
 
   /**
    *  The smallest representable number in FHIRPath.
    *  @type {number}
    */
-  static MIN_DECIMAL = 1e-8;
+  static MIN_DECIMAL = numbers.PRECISION_STEP;
 
   /**
    * The largest representable number in FHIRPath.
@@ -3736,11 +4180,18 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Determines numeric equivalence with another value.
-   * Compares values rounded to the lesser of the two decimal precisions.
-   * @param {FP_Decimal|number|bigint} other
-   * @returns {boolean} true if the values are equivalent, false otherwise.
+   * Compares values rounded to the lesser of the two decimal precisions, but
+   * not more than FP_Decimal.MAX_PRECISION (8) decimal places, as equality.
+   * A quantity is compared with this value as a quantity with the unit '1'.
+   * @param {FP_Decimal|FP_Quantity|number|bigint} other
+   * @returns {boolean} true if the values are equivalent, false otherwise
+   *  (including the case when the other value is a quantity with a unit that
+   *  is not valid or not commensurable with '1').
    */
   equivalentTo(other) {
+    if (other instanceof FP_Quantity) {
+      return new FP_Quantity(other.ctx, this, "'1'").equivalentTo(other);
+    }
     let otherDecimal;
     try {
       otherDecimal = other instanceof FP_Decimal ? other :
@@ -3755,7 +4206,8 @@ class FP_Decimal_Native extends FP_Decimal {
       return thisVal === otherVal;
     }
 
-    const precision = Math.min(this.decimalPrecision, otherDecimal.decimalPrecision);
+    const precision = Math.min(this.decimalPrecision,
+      otherDecimal.decimalPrecision, FP_Decimal.MAX_PRECISION);
 
     if (precision === 0) {
       return Math.round(thisVal) === Math.round(otherVal);
@@ -4170,11 +4622,18 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Determines numeric equivalence with another value.
-   * Compares values rounded to the lesser of the two decimal precisions.
-   * @param {FP_Decimal|Decimal|number|bigint} other
-   * @returns {boolean} true if the values are equivalent, false otherwise.
+   * Compares values rounded to the lesser of the two decimal precisions, but
+   * not more than FP_Decimal.MAX_PRECISION (8) decimal places, as equality.
+   * A quantity is compared with this value as a quantity with the unit '1'.
+   * @param {FP_Decimal|FP_Quantity|Decimal|number|bigint} other
+   * @returns {boolean} true if the values are equivalent, false otherwise
+   *  (including the case when the other value is a quantity with a unit that
+   *  is not valid or not commensurable with '1').
    */
   equivalentTo(other) {
+    if (other instanceof FP_Quantity) {
+      return new FP_Quantity(other.ctx, this, "'1'").equivalentTo(other);
+    }
     let otherVal;
     try {
       otherVal = this._toDecimal(other);
@@ -4187,7 +4646,14 @@ class FP_Decimal_Precise extends FP_Decimal {
       return this.value.equals(otherVal);
     }
 
-    const prec = Math.min(this.decimalPrecision, otherVal.decimalPlaces());
+    // The precision of a converted value (see convertForEquivalence) can be
+    // greater than the number of its decimal places.
+    const otherPlaces = otherVal.decimalPlaces(),
+      otherPrecision = other instanceof FP_Decimal_Precise &&
+        other.decimalPrecision > otherPlaces ?
+        other.decimalPrecision : otherPlaces;
+    const prec = Math.min(this.decimalPrecision, otherPrecision,
+      FP_Decimal.MAX_PRECISION);
     const thisRounded = this.value.toDecimalPlaces(prec, Decimal.ROUND_HALF_UP);
     const otherRounded = otherVal.toDecimalPlaces(prec, Decimal.ROUND_HALF_UP);
 
@@ -4284,5 +4750,7 @@ module.exports = {
   asFn,
   toJSON,
   ucumUtils,
+  getUcumUnitInfo,
+  isNumberValue,
   hasOwnProperty
 };
