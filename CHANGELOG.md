@@ -3,80 +3,69 @@
 This log documents significant changes for each release.  This project follows
 [Semantic Versioning](http://semver.org/).
 
-## [6.0.0] - 2026-11-16
+## [6.0.0] - 2026-12-07
 ### Added
-- `replaceMatches()` accepts an optional `flags` argument (`i`, `m`), like
-  `matches()`, e.g. `'Hi hi'.replaceMatches('HI', 'x', 'i')` returns `'x x'`.
+- `replaceMatches()` accepts optional `flags` (`i`, `m`), like `matches()`,
+  e.g. `'Hi hi'.replaceMatches('HI', 'x', 'i')` returns `'x x'`.
 ### Changed
-- Updated `@lhncbc/ucum-lhc` to `^8.0.1`, which improves `'%[slope]'`
-  conversions (e.g. `45 'deg' ~ 100 '%[slope]'` is now `true`).
-- Equality (`=`, `!=`) of single quantities with invalid or incommensurable
-  units now returns empty (e.g. `1 'cm' = 1 's'`). Note: expressions relying
-  on the previous `false`/`true` result (e.g. `(1 'cm' = 1 's').not()`) now
-  receive empty.
+- Updated `@lhncbc/ucum-lhc` to `^8.0.1`, improving `'%[slope]'` conversions
+  (e.g. `45 'deg' ~ 100 '%[slope]'` is now `true`).
+- Equality (`=`, `!=`) of quantities with invalid or incommensurable units
+  returns empty, e.g. `1 'cm' = 1 's'`, so `(1 'cm' = 1 's').not()` is now
+  empty too.
 - Memory used by UCUM unit caches is now bounded.
-- `iif()` now follows the specification: it signals an error when its input or
-  criterion has more than one item, and treats a single non-Boolean criterion as
-  true. Use `select(iif(...))` to evaluate it per item.
-- The `+`, `-`, `*`, and `/` operators accept only the operand types defined by
-  the specification, and `sum()` and `avg()` accept only numbers and UCUM
-  Quantities without a comparator. Strings are no longer converted to numbers,
-  so `1 + '1.5'` and `('1' | '2').avg()` signal an error.
-  `'a' + 'b'` and `1 year + @2020-01-01` still work.
-- `round()` signals an error for a negative precision (previously,
-  without `preciseMath`, `1.5.round(-1)` returned `0`).
-- Error messages no longer include values or resource data: they report
-  the number of items or the type name, e.g.
-  `Cannot apply '+' to System.Integer and System.String`. For a FHIR
-  Quantity that cannot be converted to a System.Quantity, the reason is
-  added, e.g. `FHIR.Quantity (non-UCUM)`.
-- `replaceMatches()` uses single-line mode, like `matches()`: `.` also
-  matches newlines, so `'a\nb'.replaceMatches('a.b', 'x')` returns `'x'`.
-- Flag errors from `matches()` and `matchesFull()` name the function, e.g.
-  `matches() flags must only contain i and/or m`.
+- `iif()` follows the specification: it signals an error for an input or
+  criterion with more than one item and treats a single non-Boolean criterion
+  as true. Use `select(iif(...))` to evaluate it per item.
+- `+`, `-`, `*`, `/`, `sum()`, and `avg()` accept only the operand types
+  defined by the specification (for `sum()` and `avg()`: numbers and UCUM
+  Quantities without a comparator). Strings are no longer converted to
+  numbers, so `1 + '1.5'` signals an error; `'a' + 'b'` and
+  `1 year + @2020-01-01` still work.
+- `round()` signals an error for a negative precision (previously, without
+  `preciseMath`, `1.5.round(-1)` returned `0`) and returns the input for a
+  very large precision (previously `NaN` above 308, or an error above 10^9
+  with `preciseMath`).
+- `replaceMatches()` uses single-line mode like `matches()` (`.` matches
+  newlines, e.g. `'a\nb'.replaceMatches('a.b', 'x')` returns `'x'`) and
+  returns the input unchanged for an empty regex.
+- Error messages report type names or item counts instead of values or
+  resource data, e.g. `Cannot apply '+' to System.Integer and System.String`,
+  with the reason for a FHIR Quantity that cannot be converted to a
+  System.Quantity, e.g. `FHIR.Quantity (non-UCUM)`. Errors for `in`, `+`,
+  `%factory.Identifier()`, `matches()`/`matchesFull()` flags, and date/time
+  arithmetic (e.g. `@2020-01-01 + 1`) name the affected operand, function,
+  or operand types.
 ### Removed
-- Support for Internet Explorer 11. The browser build (`browser-build/`)
-  now targets ES2020 (Chrome/Edge 80+, Firefox 78+, Safari 14+) and is
-  built with esbuild instead of Babel.
-- The package no longer installs global polyfills for
-  `String.prototype.startsWith()`, `endsWith()`, `includes()`,
-  `Number.isInteger()`, `Object.assign()`, `btoa()`, and `atob()`; all
-  supported environments (Node.js 20+, ES2020 browsers) provide them
-  natively. Note: applications targeting older environments need to provide
-  their own polyfills and transpile the package, which uses ES2022 syntax.
+- Internet Explorer 11 support. The browser build (`browser-build/`) targets
+  ES2020 (Chrome/Edge 80+, Firefox 78+, Safari 14+) and uses esbuild instead
+  of Babel.
+- Global polyfills for `String.prototype.startsWith()`, `endsWith()`,
+  `includes()`, `Number.isInteger()`, `Object.assign()`, `btoa()`, and
+  `atob()`, which Node.js 20+ and ES2020 browsers provide natively. Note:
+  for older environments, provide your own polyfills and transpile the
+  package, which uses ES2022 syntax.
 ### Fixed
-- Quantity equivalence (`~`, `!~`) follows the FHIRPath specification and
-  always returns `true` or `false`: values are converted to the least granular
-  unit and compared at the precision of the least precise operand, up to 8
-  decimal places (e.g. `4 'g' ~ 4040 'mg'` is `true`, `1 'ug' ~ 0.4 'kg'` is
-  `false`). The official R4 and R5 tests for `4 'g' ~ 4040 'mg'` are enabled.
-- Decimal equivalence compares up to 8 decimal places, matching equality
-  (e.g. `0.123456789 ~ 0.123456788` is `true`).
-- Numbers (Integer, Long, Decimal) are treated as quantities with the unit
+- Quantity equivalence (`~`, `!~`) follows the specification and always
+  returns `true` or `false`: values are converted to the least granular unit
+  and compared at the precision of the least precise operand, up to 8 decimal
+  places (e.g. `4 'g' ~ 4040 'mg'` is `true`, `1 'ug' ~ 0.4 'kg'` is `false`).
+- Decimal equivalence compares up to 8 decimal places, like equality (e.g.
+  `0.123456789 ~ 0.123456788` is `true`).
+- Integer, Long, and Decimal values are treated as quantities with the unit
   `'1'` in equality, equivalence, comparison, and `comparable()` (e.g.
   `23 ~ 23 '1'` and `2L > 1 '1'` are `true`).
-- Equality, equivalence, and comparison of quantities with different units,
-  including special units such as `'Cel'` or `'B[W]'`, give the same result
-  whichever operand comes first (e.g. `0 'km' < 0.001 'mm'` is `true`). Note:
+- Equality, equivalence, and comparison of quantities with different units
+  give the same result in either operand order (e.g. `0 'km' < 0.001 'mm'` is
+  `true`), including special units such as `'Cel'` and `'B[W]'`, even when
+  the conversion is out of range in one direction (e.g. `1 'B[W]'` and
+  `-1 'W'`); `comparable()` for such units depends only on the units. Note:
   without `preciseMath`, converting to a much more granular unit can add
   floating-point error (e.g. `32.56 'L' = 32560000 'uL'` is `false`).
-- Quantities with special units whose conversion is out of range in one
-  direction (e.g. `1 'B[W]'` and `-1 'W'`) are compared using the other
-  direction, and `comparable()` for them depends only on the units.
-- Error messages for `in`, `+`, and `%factory.Identifier()` now name the
-  correct operand, operator, and function signature.
-- `%factory.decimal()` accepts only strings in the FHIR decimal format;
-  values such as `'NaN'`, `' 1.5 '`, and `'007'` signal an error.
-- Errors for date/time arithmetic with a number or an unsupported unit,
-  e.g. `@2020-01-01 + 1` or `@2018 + 1 'a'`, now name the operand types
-  instead of listing all supported units.
-- Adding two Long values now keeps full precision without `preciseMath`,
-  e.g. `9007199254740993L + 0L` returns `9007199254740993`.
-- `round()` with a very large precision returns the input; previously it
-  returned `NaN` for a precision above 308, or, with `preciseMath`,
-  signaled an error above 10^9.
-- `replaceMatches()` with an empty-string regex returns the input unchanged,
-  e.g. `'abc'.replaceMatches('', 'x')` returns `'abc'`.
+- `%factory.decimal()` accepts only FHIR decimal strings; `'NaN'`, `' 1.5 '`,
+  and `'007'` signal an error.
+- Adding two Long values keeps full precision without `preciseMath`, e.g.
+  `9007199254740993L + 0L` returns `9007199254740993`.
 
 ## [5.2.3] - 2026-10-27
 ### Fixed
