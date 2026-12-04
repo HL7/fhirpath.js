@@ -9,6 +9,11 @@ Number.isInteger = Number.isInteger || function(value) {
     Math.floor(value) === value;
 };
 
+// isFinite (not in IE)
+Number.isFinite = Number.isFinite || function(value) {
+  return typeof value === 'number' && isFinite(value);
+};
+
 
 if (!String.prototype.startsWith) {
   // From Mozilla docs with little changes

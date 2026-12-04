@@ -219,6 +219,132 @@ tests:
       result: []
     - expression: b > 1 'kg'
       result: []
+    # The values are compared in the more granular unit, so the result does
+    # not depend on the order of the operands (0 'km' -> 0 'mm',
+    # 12 'km' -> 472440.94488189 '[in_i]')
+    - expression: 0.001 'mm' > 0 'km'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 0 'km' < 0.001 'mm'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 12 'km' < 472440.945 '[in_i]'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 472440.945 '[in_i]' > 12 'km'
+      preciseMath: [false, true]
+      result: [true]
+    # A Long is treated as a quantity with the unit '1'
+    - expression: 2L > 1 '1'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 2 '1' > 1L
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1L <= 100 '%'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1L < 1 'mg'
+      preciseMath: [false, true]
+      result: []
+    # If a conversion between special units is out of range (the logarithm of
+    # a negative value: -1 'W' -> 'B[W]'), the reverse conversion is used
+    # (1 'B[W]' -> 10 'W'), so the order of the operands does not matter
+    - expression: 1 'B[W]' < -1 'W'
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1 'B[W]' >= -1 'W'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: -1 'W' < 1 'B[W]'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: -1 'W' >= 1 'B[W]'
+      preciseMath: [false, true]
+      result: [false]
+    # Both conversions are out of range (400 'B[W]' -> Infinity 'W')
+    - expression: 400 'B[W]' < -1 'W'
+      preciseMath: [false, true]
+      result: []
+    - expression: -1 'W' < 400 'B[W]'
+      preciseMath: [false, true]
+      result: []
+    # With a special unit, the order is that of the numeric values in the scale
+    # of the special unit, as when the units are the same. Quantity literals
+    # cannot contain an escaped apostrophe in the unit, so %factory.Quantity()
+    # is used for '[hp\'_X]' and '[hp\'_C]', whose conversion functions are
+    # decreasing (0.5 '1' -> 0.301... '[hp\'_X]', 1 '[hp\'_C]' -> 2 '[hp\'_X]')
+    - expression: >-
+        %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]') > 0.5 '1'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        0.5 '1' < %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        0.5 < %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 3,
+        '[hp\'_X]') > %factory.Quantity('http://unitsofmeasure.org',
+        '[hp\'_C]', 1, '[hp\'_C]')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        %factory.Quantity('http://unitsofmeasure.org', '[hp\'_C]', 1,
+        '[hp\'_C]') < %factory.Quantity('http://unitsofmeasure.org',
+        '[hp\'_X]', 3, '[hp\'_X]')
+      preciseMath: [false, true]
+      result: [true]
+    # A negative value cannot be converted to '[hp\'_X]' (the logarithm of a
+    # negative value), so 1 '[hp\'_X]' is converted to 0.1 '1' instead
+    - expression: >-
+        %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]') < -1 '1'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        -1 '1' > %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]')
+      preciseMath: [false, true]
+      result: [true]
+    # The conversion functions of '[hp\'_X]' and 'B' go in different
+    # directions, so the order is that of the increasing one ('B'):
+    # 1 '[hp\'_X]' is -1 'B'
+    - expression: >-
+        %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]') < 0 'B'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: >-
+        0 'B' > %factory.Quantity('http://unitsofmeasure.org', '[hp\'_X]', 1,
+        '[hp\'_X]')
+      preciseMath: [false, true]
+      result: [true]
+    # With two special units, the values are compared in the more granular
+    # one, whichever operand comes first (0 'B' -> 0 'cNp')
+    - expression: 0 'B' < 0.0000001 'cNp'
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 0.0000001 'cNp' > 0 'B'
+      preciseMath: [false, true]
+      result: [true]
+    # Floating-point noise of conversions between special units does not
+    # affect the result (32 '[degF]' -> 0.00000000000005684 'Cel')
+    - expression: 0 'Cel' < 32 '[degF]'
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 32 '[degF]' > 0 'Cel'
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 0 'Cel' <= 32 '[degF]'
+      preciseMath: [false, true]
+      result: [true]
     - expression: 1 '1' < 2
       result: [true]
     - expression: 1 < 2 '1'
@@ -283,6 +409,59 @@ tests:
       result: [true]
     - expression: 1 'something'.comparable(2 'somethingElse')
       result: [false]
+    # A Long is treated as a quantity with the unit '1'
+    - expression: 1L.comparable(2)
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1L.comparable(2 '1')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1 '1'.comparable(2L)
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1 'kg.kg-1'.comparable(2L)
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 2L.comparable(1 'mg')
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1 'mg'.comparable(2L)
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1L.comparable(2L)
+      preciseMath: [false, true]
+      result: [true]
+    # A number is comparable with a quantity only if the unit is commensurable
+    # with '1' ('mol' cannot be converted to '1' without molecular weight)
+    - expression: 1 'mol'.comparable(1)
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1.comparable(1 'mol')
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1 'mol'.comparable(1L)
+      preciseMath: [false, true]
+      result: [false]
+    - expression: 1 '%'.comparable(1)
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1 '%'.comparable(1.5)
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1 day.comparable(1)
+      result: [false]
+    - expression: 1 'foo'.comparable(1)
+      result: [false]
+    # Comparability of special units does not depend on the values
+    - expression: 1 'B[W]'.comparable(1 'W')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: 1 'B[W]'.comparable(-1 'W')
+      preciseMath: [false, true]
+      result: [true]
+    - expression: (-1 'W').comparable(1 'B[W]')
+      preciseMath: [false, true]
+      result: [true]
   - 'group: Dates & Times':
     - 'group:  Date >':
       - expression: '@2018 > @2019'

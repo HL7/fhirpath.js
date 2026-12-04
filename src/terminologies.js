@@ -4,23 +4,23 @@
 
 const util = require("./utilities");
 const {ResourceNode, TypeInfo} = require('./types');
+const LruCache = require('./lru-cache');
 
 
+// Maximum number of preferred-server entries to retain before evicting the
+// least-recently-used one.
+const preferredServerCacheMaxSize = 500;
 // Module-level cache of preferred terminology servers. When an operation on a
 // ValueSet/CodeSystem/ConceptMap succeeds against one of the configured
 // terminology servers, that server is remembered here and tried first for
 // subsequent operations on the same artifact (across evaluations). The cache is
-// a bounded LRU: a Map keeps entries in access order so the least-recently-used
-// entry is evicted once the cache exceeds "preferredServerCacheMaxSize". A stale
-// preference (a server that no longer has the artifact) is self-correcting:
-// fetchFromServers() falls back to the other servers and re-records whichever
-// now resolves it. The keys include the artifact key (see
-// "preferredServerKey"), configured servers, and normalized HTTP headers; the
-// values are terminology server base URLs.
-const preferredServerCache = new Map();
-// Maximum number of preferred-server entries to retain before evicting the
-// least-recently-used one.
-const preferredServerCacheMaxSize = 500;
+// a bounded LRU (see LruCache): the least-recently-used entry is evicted once
+// the cache exceeds "preferredServerCacheMaxSize". A stale preference (a server
+// that no longer has the artifact) is self-correcting: fetchFromServers() falls
+// back to the other servers and re-records whichever now resolves it. The keys
+// include the artifact key (see "preferredServerKey"), configured servers, and
+// normalized HTTP headers; the values are terminology server base URLs.
+const preferredServerCache = new LruCache(preferredServerCacheMaxSize);
 
 
 /**
@@ -85,13 +85,7 @@ function findBundleResource(bundle, resourceType) {
  * @return {string|undefined}
  */
 function getPreferredServer(key) {
-  const server = preferredServerCache.get(key);
-  if (server !== undefined) {
-    // Mark the entry as most-recently-used by re-inserting it.
-    preferredServerCache.delete(key);
-    preferredServerCache.set(key, server);
-  }
-  return server;
+  return preferredServerCache.get(key);
 }
 
 
@@ -103,14 +97,7 @@ function getPreferredServer(key) {
  * @param {string} server - the terminology server base URL.
  */
 function rememberPreferredServer(key, server) {
-  // (Re)insert as the most-recently-used entry.
-  preferredServerCache.delete(key);
   preferredServerCache.set(key, server);
-  // Evict the least-recently-used entry (the first key in insertion order) when
-  // the cache has grown beyond its maximum size.
-  if (preferredServerCache.size > preferredServerCacheMaxSize) {
-    preferredServerCache.delete(preferredServerCache.keys().next().value);
-  }
 }
 
 

@@ -5,6 +5,13 @@ This log documents significant changes for each release.  This project follows
 
 ## [6.0.0] - 2026-11-04
 ### Changed
+- Updated `@lhncbc/ucum-lhc` to `^8.0.1`, which improves `'%[slope]'`
+  conversions (e.g. `45 'deg' ~ 100 '%[slope]'` is now `true`).
+- Equality (`=`, `!=`) of single quantities with invalid or incommensurable
+  units now returns empty (e.g. `1 'cm' = 1 's'`). Note: expressions relying
+  on the previous `false`/`true` result (e.g. `(1 'cm' = 1 's').not()`) now
+  receive empty.
+- Memory used by UCUM unit caches is now bounded.
 - `iif()` now follows the specification (breaking change): it signals an
   error when its input collection or criterion has more than one item, and
   treats a single non-Boolean criterion as true, so `iif('text', 'a', 'b')`
@@ -23,6 +30,25 @@ This log documents significant changes for each release.  This project follows
   returned `0`.
 
 ### Fixed
+- Quantity equivalence (`~`, `!~`) follows the FHIRPath specification and
+  always returns `true` or `false`: values are converted to the least granular
+  unit and compared at the precision of the least precise operand, up to 8
+  decimal places (e.g. `4 'g' ~ 4040 'mg'` is `true`, `1 'ug' ~ 0.4 'kg'` is
+  `false`). The official R4 and R5 tests for `4 'g' ~ 4040 'mg'` are enabled.
+- Decimal equivalence compares up to 8 decimal places, matching equality
+  (e.g. `0.123456789 ~ 0.123456788` is `true`).
+- Numbers (Integer, Long, Decimal) are treated as quantities with the unit
+  `'1'` in equality, equivalence, comparison, and `comparable()` (e.g.
+  `23 ~ 23 '1'` and `2L > 1 '1'` are `true`).
+- Equality, equivalence, and comparison of quantities with different units,
+  including special units such as `'Cel'` or `'B[W]'`, give the same result
+  whichever operand comes first (e.g. `0.001 'mm' > 0 'km'` is `true`). Note:
+  without `preciseMath`, converting to a much more granular unit can add
+  floating-point error (e.g. `32.56 'L' = 32560000 'uL'` is `false`).
+- Quantities with special units whose conversion is out of range in one
+  direction (e.g. `1 'B[W]'` and `-1 'W'`) are compared using the other
+  direction, and `comparable()` for them depends only on the units.
+- Instance selectors support IE11.
 - Error messages for `in`, `+`, and `%factory.Identifier()` now name the
   correct operand, operator, and function signature.
 - `%factory.decimal()` now accepts only strings in the FHIR decimal format,
