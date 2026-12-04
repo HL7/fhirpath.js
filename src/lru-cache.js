@@ -5,8 +5,7 @@
  * the least-recently-used one (the head) to the most-recently-used one (the
  * tail), and a Map finds the list node for a key. The head is evicted when the
  * cache grows beyond its maximum size. Marking an entry as used only moves its
- * node to the tail, which is cheaper than reinserting it into the Map, and
- * eviction does not need Map iterators (not available in IE11).
+ * node to the tail, which is cheaper than reinserting it into the Map.
  * Any value (including null) can be stored, and undefined is returned from
  * get() only for keys that are not in the cache.
  * @template K

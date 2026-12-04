@@ -125,24 +125,4 @@ describe('LruCache', () => {
     expect(cache.get('b')).toBe(2);
   });
 
-
-  it('should evict the least-recently-used entry without Map iterators',
-    () => {
-      const cache = new LruCache(2);
-      // Simulates IE11, where Map has no iterators
-      cache._map.keys = undefined;
-      cache._map.values = undefined;
-      cache._map.entries = undefined;
-      cache.set('a', 1);
-      cache.set('b', 2);
-      expect(() => cache.set('c', 3)).not.toThrow();
-      expect(cache.size).toBe(2);
-      expect(cache.get('a')).toBeUndefined();
-      expect(cache.get('b')).toBe(2);
-      cache.set('d', 4);
-      expect(cache.get('c')).toBeUndefined();
-      expect(cache.get('b')).toBe(2);
-      expect(cache.get('d')).toBe(4);
-    });
-
 });
