@@ -387,6 +387,14 @@ tests:
         - expression: 1 year - 6 months - 1 year + 18 months = 1 year
           preciseMath: [false, true]
           result: [true]
+        # A conversion between special units that produces a non-finite number
+        # (the logarithm of a negative value) results in empty
+      - expression: 1 'B[W]' + -1 'W'
+        preciseMath: [false, true]
+        result: []
+      - expression: -1 'W' + 1 'B[W]'
+        preciseMath: [false, true]
+        result: []
       - desc: '** Changing the places of the terms may change the sum because of the year/month conversion factor'
         preciseMath: [false, true]
         # (1 year + 6 months) = 18 months; 1 year = 365 days;  12 months = 360 days
@@ -536,6 +544,14 @@ tests:
         - expression: 3 'a' - 1 'a' = 2 'a'
           preciseMath: [false, true]
           result: [true]
+        # A conversion between special units that produces a non-finite number
+        # (the logarithm of a negative value) results in empty
+      - expression: 1 'B[W]' - -1 'W'
+        preciseMath: [false, true]
+        result: []
+      - expression: -1 'W' - 1 'B[W]'
+        preciseMath: [false, true]
+        result: []
 
 
     - 'group: 6.6.5 div':
