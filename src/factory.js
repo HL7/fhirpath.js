@@ -2,7 +2,15 @@
 // See https://hl7.org/fhir/fhirpath.html#factory for details.
 const util = require("./utilities");
 const { ResourceNode, TypeInfo, instantRE, timeRE, dateRE, dateTimeRE,
-  FP_Decimal } = require("./types");
+  FP_Decimal, DecimalConversionError } = require("./types");
+
+
+/**
+ * Regular expression for the string representation of a FHIR decimal.
+ * See https://hl7.org/fhir/R4/datatypes.html#decimal
+ * @type {RegExp}
+ */
+const fhirDecimalRE = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
 
 
 /**
@@ -112,6 +120,9 @@ class Factory {
    * them in the invocation table.
    * Each generated function validates the input value against the type's
    * constraints and creates a ResourceNode with optional extensions.
+   * Each `getValue(v, ctx)` returns the converted value, or `undefined` if
+   * the value is not valid for the type; the generated function then throws
+   * an error that reports the type of the value instead of the value itself.
    * See https://hl7.org/fhir/datatypes.html#primitive for primitive type
    * descriptions.
    */
@@ -123,7 +134,7 @@ class Factory {
           if (typeof v  === 'string' && /^[\s\S]+$/.test(v)) {
             return String(v);
           }
-          throw new Error(`"${v}" is not a string.` );
+          return undefined;
         }
       },
       {
@@ -137,7 +148,7 @@ class Factory {
           } else if (v instanceof FP_Decimal && v.isInteger()) {
             return ctx.getDecimal(v);
           }
-          throw new Error(`"${v}" is not an integer.` );
+          return undefined;
         }
       },
       {
@@ -152,7 +163,7 @@ class Factory {
             v.compare(0) >= 0) {
             return ctx.getDecimal(v);
           }
-          throw new Error(`"${v}" is not an unsignedInt.` );
+          return undefined;
         }
       },
       {
@@ -167,7 +178,7 @@ class Factory {
             v.compare(0) > 0) {
             return ctx.getDecimal(v);
           }
-          throw new Error(`"${v}" is not a positiveInt.` );
+          return undefined;
         }
       },
       {
@@ -181,7 +192,7 @@ class Factory {
             }
             /* eslint-disable-next-line no-empty */
           } catch {}
-          throw new Error(`"${v}" is not a big integer.`);
+          return undefined;
         }
       },
       {
@@ -190,7 +201,7 @@ class Factory {
           if (typeof v  === 'string' && /^[\s\S]+$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a markdown.` );
+          return undefined;
         }
       },
       {
@@ -199,7 +210,7 @@ class Factory {
           if (typeof v  === 'string' && /^\S*$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a url.` );
+          return undefined;
         }
       },
       {
@@ -208,7 +219,7 @@ class Factory {
           if (typeof v  === 'string' && /^\S*$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a uri.` );
+          return undefined;
         }
       },
       {
@@ -217,7 +228,7 @@ class Factory {
           if (typeof v  === 'string' && instantRE.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not an instant.` );
+          return undefined;
         }
       },
       {
@@ -226,7 +237,7 @@ class Factory {
           if (typeof v  === 'string' && timeRE.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a time.` );
+          return undefined;
         }
       },
       {
@@ -235,7 +246,7 @@ class Factory {
           if (typeof v  === 'string' && dateRE.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a date.` );
+          return undefined;
         }
       },
       {
@@ -244,7 +255,7 @@ class Factory {
           if (typeof v  === 'string' && dateTimeRE.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a dateTime.` );
+          return undefined;
         }
       },
       {
@@ -255,13 +266,23 @@ class Factory {
               .test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a base64Binary.` );
+          return undefined;
         }
       },
       {
         type: 'decimal',
         getValue(v, ctx) {
-          return ctx.getDecimal(v);
+          if (typeof v === 'string' && !fhirDecimalRE.test(v)) {
+            return undefined;
+          }
+          try {
+            return ctx.getDecimal(v);
+          } catch (e) {
+            if (e instanceof DecimalConversionError) {
+              return undefined;
+            }
+            throw e;
+          }
         }
       },
       {
@@ -272,7 +293,7 @@ class Factory {
           } else if (v === false || v === 'false') {
             return false;
           } else {
-            throw new Error(`"${v}" is not a boolean.` );
+            return undefined;
           }
         }
       },
@@ -282,7 +303,7 @@ class Factory {
           if (typeof v  === 'string' && /^\S+( \S+)*$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not a code.` );
+          return undefined;
         }
       },
       {
@@ -291,7 +312,7 @@ class Factory {
           if (typeof v  === 'string' && /^[A-Za-z0-9\-.]{1,64}$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not an id.` );
+          return undefined;
         }
       },
       {
@@ -300,7 +321,7 @@ class Factory {
           if (typeof v  === 'string' && /^urn:oid:[0-2](\.(0|[1-9][0-9]*))+$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not an oid.` );
+          return undefined;
         }
       },
       {
@@ -309,7 +330,7 @@ class Factory {
           if (typeof v  === 'string' && /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not an uuid.` );
+          return undefined;
         }
       },
       {
@@ -318,7 +339,7 @@ class Factory {
           if (typeof v  === 'string' && /^\S*$/.test(v)) {
             return v;
           }
-          throw new Error(`"${v}" is not an canonical.` );
+          return undefined;
         }
       }
     ].forEach(({type: primitiveType, getValue}) => {
@@ -327,8 +348,8 @@ class Factory {
        * extensions.
        * See primitive type descriptions here:
        * https://hl7.org/fhir/datatypes.html#primitive
-       * @param {Factory[]} self - an array with one element, which is the
-       *  Factory class.
+       * @param {[typeof Factory]} self - an array with one element, which is
+       *  the Factory class.
        * @param {*} valueColl - a collection that should contain a single value
        *  of a primitive type.
        * @param {Extension[]} [extensions] - an optional array of Extensions.
@@ -338,8 +359,9 @@ class Factory {
         let data;
         const ctx = this;
         if (valueColl.length > 1) {
-          throw new Error('Unexpected collection ' + util.toJSON(valueColl) +
-            ` as a value for %factory.${primitiveType}(value, extensions)`);
+          throw new Error('Unexpected collection of ' + valueColl.length +
+            ' items as a value for ' +
+            `%factory.${primitiveType}(value, extensions)`);
         } else if (valueColl.length === 0) {
           data = null;
         } else {
@@ -348,6 +370,13 @@ class Factory {
             data = null;
           } else {
             data = getValue(v, ctx);
+            if (data === undefined) {
+              throw new Error('Value of type ' +
+                TypeInfo.fromValue(valueColl[0]) +
+                ' does not satisfy the constraints of FHIR ' +
+                primitiveType + ' for %factory.' + primitiveType +
+                '(value, extensions)');
+            }
           }
         }
 
@@ -378,8 +407,8 @@ class Factory {
 
   /**
    * Creates an extension with the given url and value.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} url - a string value that identifies the extension
    * @param {*} value - the value of the extension (any valid type for
    *  extension.value[x]).
@@ -388,13 +417,13 @@ class Factory {
   static Extension(self, url, value) {
     if (value.length !== 1) {
       if (value.length > 1) {
-        throw new Error("Unexpected collection " + util.toJSON(value) +
-          " as a value for %factory.Extension(url, value)");
+        throw new Error("Unexpected collection of " + value.length +
+          " items as a value for %factory.Extension(url, value)");
       }
 
       if (value.length === 0) {
-        throw new Error("Unexpected empty collection " + util.toJSON(value) +
-          " as a value for %factory.Extension(url, value)");
+        throw new Error("Unexpected empty collection as a value for " +
+          "%factory.Extension(url, value)");
       }
     } else {
       const ctx = this;
@@ -423,8 +452,8 @@ class Factory {
 
   /**
    * Creates an identifier with the given properties.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Identifier.system.
    * @param {string} value - a string value that goes in Identifier.value.
    * @param {string} use - a string value that goes in Identifier.use.
@@ -434,8 +463,8 @@ class Factory {
    */
   static Identifier (self, system, value, use, typeColl) {
     if (typeColl?.length > 1) {
-      throw new Error("Unexpected collection " + util.toJSON(typeColl) +
-        " as a type for %factory.Identifier{system, value, use, type)");
+      throw new Error("Unexpected collection of " + typeColl.length +
+        " items as a type for %factory.Identifier(system, value, use, type)");
     }
     const data = {};
     const ctx = this;
@@ -462,8 +491,8 @@ class Factory {
 
   /**
    * Creates a human name with the given properties.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} family - a string value that goes in HumanName.family.
    * @param {ResourceNode[]} givenColl - a collection of string values that goes
    *  in HumanName.given.
@@ -485,7 +514,8 @@ class Factory {
         if (typeof v === "string") {
           return v;
         }
-        throw new Error(`Expected string, but got: ${util.toJSON(v)}`);
+        throw new Error("Expected string, but got " +
+          (v == null ? "an empty value" : TypeInfo.fromValue(given)));
       });
     }
     if (util.isSome(prefix)) {
@@ -507,8 +537,8 @@ class Factory {
 
   /**
    * Creates a ContactPoint.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in ContactPoint.system.
    * @param {string} value - a string value that goes in ContactPoint.value.
    * @param {string} use - a string value that goes in ContactPoint.use.
@@ -533,8 +563,8 @@ class Factory {
 
   /**
    * Creates an Address.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} lineColl - a collection of string values that goes
    *  in Address.line.
    * @param {string} city - a string value that goes in Address.city.
@@ -554,7 +584,8 @@ class Factory {
         if (typeof v === "string") {
           return v;
         }
-        throw new Error(`Expected string, but got: ${util.toJSON(v)}`);
+        throw new Error("Expected string, but got " +
+          (v == null ? "an empty value" : TypeInfo.fromValue(line)));
       });
     }
     if (util.isSome(city)) {
@@ -582,8 +613,8 @@ class Factory {
 
   /**
    * Creates a Quantity.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Quantity.system.
    * @param {string} code - a string value that goes in Quantity.code.
    * @param {string} value - a string or decimal value that goes in
@@ -613,8 +644,8 @@ class Factory {
 
   /**
    * Creates a Coding.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {string} system - a string value that goes in Coding.system.
    * @param {string} code - a string value that goes in Coding.code.
    * @param {string} display - a string value that goes in Coding.display.
@@ -643,8 +674,8 @@ class Factory {
 
   /**
    * Creates a CodeableConcept.
-   * @param {Factory[]} self - an array with one element, which is the Factory
-   *  class.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} valueColl - a collection of Coding that goes in
    *  CodeableConcept.coding.
    * @param {string} text - a string value that goes in CodeableConcept.text.
@@ -659,8 +690,8 @@ class Factory {
             coding.getTypeInfo().name === 'Coding') {
             return util.valData(coding);
           }
-          throw new Error("Unexpected value " + util.toJSON(coding) +
-            "; expected value of type Coding");
+          throw new Error("Unexpected value of type " +
+            TypeInfo.fromValue(coding) + "; expected value of type Coding");
         })
       }
       : {};
@@ -676,8 +707,8 @@ class Factory {
 
   /**
    * Creates an instance of the named type.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {TypeInfo} typeInfo - a value that is the type to create.
    * @return {ResourceNode}
    */
@@ -693,8 +724,8 @@ class Factory {
 
   /**
    * Adds an extension to the given instance and returns a new ResourceNode.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} instanceColl - a collection that should contain the
    *  instance to which the extension is to be added.
    * @param {string} url - a string value that goes in Extension.url.
@@ -706,19 +737,20 @@ class Factory {
    */
   static withExtension(self, instanceColl, url, value) {
     if (instanceColl.length > 1 ) {
-      throw  new Error("Unexpected collection " + util.toJSON(instanceColl) +
-        " as an instance for %factory.withExtension(instance, url, value)");
+      throw  new Error("Unexpected collection of " + instanceColl.length +
+        " items as an instance for " +
+        "%factory.withExtension(instance, url, value)");
     }
 
     if (value.length !== 1) {
       if (value.length > 1) {
-        throw new Error("Unexpected collection " + util.toJSON(value) +
-          " as a value for %factory.withExtension(instance, url, value)");
+        throw new Error("Unexpected collection of " + value.length +
+          " items as a value for %factory.withExtension(instance, url, value)");
       }
 
       if (value.length === 0) {
-        throw new Error("Unexpected empty collection " + util.toJSON(value) +
-          " as a value for %factory.withExtension(instance, url, value)");
+        throw new Error("Unexpected empty collection as a value for " +
+          "%factory.withExtension(instance, url, value)");
       }
     }
 
@@ -759,8 +791,8 @@ class Factory {
 
   /**
    * Sets a property value on the given instance and returns a new ResourceNode.
-   * @param {Factory[]} self - an array with one element that refers to
-   *  the current Factory instance.
+   * @param {[typeof Factory]} self - an array with one element, which is the
+   *  Factory class.
    * @param {ResourceNode[]} instanceColl - a collection that should contain the
    *  instance to set the property on.
    * @param {string} name - a string value that identifies the property to set.
@@ -772,19 +804,20 @@ class Factory {
    */
   static withProperty(self, instanceColl, name, value) {
     if (instanceColl.length > 1 ) {
-      throw  new Error("Unexpected collection " + util.toJSON(instanceColl) +
-        " as an instance for %factory.withProperty(instance, name, value)");
+      throw  new Error("Unexpected collection of " + instanceColl.length +
+        " items as an instance for " +
+        "%factory.withProperty(instance, name, value)");
     }
 
     if (value.length !== 1) {
       if (value.length > 1) {
-        throw new Error("Unexpected collection " + util.toJSON(value) +
-          " as a value for %factory.withProperty(instance, name, value)");
+        throw new Error("Unexpected collection of " + value.length +
+          " items as a value for %factory.withProperty(instance, name, value)");
       }
 
       if (value.length === 0) {
-        throw new Error("Unexpected empty collection " + util.toJSON(value) +
-          " as a value for %factory.withProperty(instance, name, value)");
+        throw new Error("Unexpected empty collection as a value for " +
+          "%factory.withProperty(instance, name, value)");
       }
     }
 

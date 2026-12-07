@@ -34,7 +34,7 @@ util.raiseError = function(message, fnName) {
 util.assertOnlyOne = function (collection, errorMsgPrefix) {
   if (collection.length !== 1) {
     util.raiseError("Was expecting only one element but got " +
-      util.toJSON(collection), errorMsgPrefix);
+      collection.length + " items", errorMsgPrefix);
   }
 };
 

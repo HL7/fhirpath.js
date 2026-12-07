@@ -36,7 +36,8 @@ engine.contains = function(a, b){
   if(util.isEmpty(b)) { return []; }
   if(util.isEmpty(a)) { return false; }
   if(b.length > 1) {
-    throw new Error("Expected singleton on right side of contains, got " + util.toJSON(b));
+    throw new Error("Expected singleton on right side of contains, got " +
+      b.length + " items");
   }
   const ctx = this;
   return containsImpl(ctx, a, b);
@@ -56,7 +57,8 @@ engine.in = function(a, b){
   if(util.isEmpty(a)) { return []; }
   if(util.isEmpty(b)) { return false; }
   if(a.length > 1) {
-    throw new Error("Expected singleton on right side of in, got " + util.toJSON(b));
+    throw new Error("Expected singleton on left side of in, got " +
+      a.length + " items");
   }
   const ctx = this;
   return containsImpl(ctx, b, a);

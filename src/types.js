@@ -3483,7 +3483,8 @@ function isFn(coll, typeInfo) {
   }
 
   if(coll.length > 1) {
-    throw new Error("Expected singleton on left side of 'is', got " + toJSON(coll));
+    throw new Error("Expected singleton on left side of 'is', got " +
+      coll.length + " items");
   }
 
   const ctx = this;
@@ -3504,7 +3505,8 @@ function asFn(coll, typeInfo) {
   }
 
   if(coll.length > 1) {
-    throw new Error("Expected singleton on left side of 'as', got " + toJSON(coll));
+    throw new Error("Expected singleton on left side of 'as', got " +
+      coll.length + " items");
   }
 
   const ctx = this;
@@ -3545,6 +3547,36 @@ const hasOwnProperty = Function.prototype.call.bind(Object.prototype.hasOwnPrope
 
 
 /**
+ * Strings accepted for conversion to a decimal by both FP_Decimal_Native and
+ * FP_Decimal_Precise. Surrounding whitespace is not allowed;
+ * values such as "NaN", "Infinity", or hex/binary/octal literals, which
+ * decimal.js would otherwise accept, are rejected.
+ * @type {RegExp}
+ */
+const DECIMAL_STRING_RE = /^[+-]?([0-9]+)(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
+
+
+/**
+ * Error thrown when a value cannot be converted to an FP_Decimal.
+ * Callers can use `instanceof` to distinguish an invalid input value from
+ * other (unexpected) errors.
+ * This class is internal: it is not exported from `src/fhirpath.js` and is
+ * not part of the public API.
+ * @private
+ */
+class DecimalConversionError extends Error {
+  /**
+   * Creates a decimal conversion error.
+   * @param {string} message - the error message.
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'DecimalConversionError';
+  }
+}
+
+
+/**
  * Abstract base class for FHIRPath decimal numbers.
  * Provides a common interface for both native and precise decimal implementations.
  */
@@ -3576,6 +3608,8 @@ class FP_Decimal extends FP_Type {
    * their own type.
    * @param {number|string|FP_Decimal} value - the value to convert.
    * @returns {FP_Decimal}
+   * @throws {DecimalConversionError} if the value cannot be converted to a
+   *  decimal.
    */
   static getDecimal(value) {
     return new FP_Decimal_Precise(value);
@@ -3752,6 +3786,8 @@ class FP_Decimal_Native extends FP_Decimal {
   /**
    * Constructs an FP_Decimal_Native from the given value.
    * @param {FP_Decimal|number|bigint|string} value - the value to convert.
+   * @throws {DecimalConversionError} if the value cannot be converted to a
+   *  decimal.
    */
   constructor(value) {
     super();
@@ -3766,16 +3802,13 @@ class FP_Decimal_Native extends FP_Decimal {
         this.value = Number(value);
         this.asStr = this.value.toString();
         this.decimalPlacesFromString(this.asStr);
-      } else if (typeOfValue === 'string' &&
-        /^\s*[+-]?([0-9]+)(\.[0-9]+)?([eE][+-]?[0-9]+)?\s*$/.test(value)) {
+      } else if (typeOfValue === 'string' && DECIMAL_STRING_RE.test(value)) {
         this.value = parseFloat(value);
-        if (isNaN(this.value)) {
-          throw new Error(`Invalid decimal value: ${value}`);
-        }
         this.asStr = value;
         this.decimalPlacesFromString(value);
       } else {
-        throw new Error(`Cannot convert ${typeOfValue} to decimal`);
+        throw new DecimalConversionError(
+          `Cannot convert ${typeOfValue} to a decimal`);
       }
     }
     // TODO: consider adding checks for underflow and overflow here
@@ -3798,6 +3831,8 @@ class FP_Decimal_Native extends FP_Decimal {
    * Creates an FP_Decimal_Native instance from the given value.
    * @param {number|string|FP_Decimal} value - the value to convert.
    * @returns {FP_Decimal_Native}
+   * @throws {DecimalConversionError} if the value cannot be converted to a
+   *  decimal.
    */
   static getDecimal(value) {
     return new FP_Decimal_Native(value);
@@ -3926,22 +3961,28 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Returns the logarithm of this decimal in the given base.
-   * @param {FP_Decimal|number} base
+   * The base is not type-checked; the caller must validate it (the FHIRPath
+   * `log()` function does so via the `Number` singleton evaluation).
+   * @param {FP_Decimal|number|bigint} base
    * @returns {FP_Decimal_Native}
    */
   log(base) {
-    const baseVal = this._toNumber(base);
+    const baseVal = base instanceof FP_Decimal ? base.toNumber() : Number(base);
     return new FP_Decimal_Native(Math.log(this.value) / Math.log(baseVal));
   }
 
 
   /**
    * Raises this decimal to the given power.
-   * @param {FP_Decimal|number} exponent
+   * The exponent is not type-checked; the caller must validate it (the
+   * FHIRPath `power()` function does so via the `Number` singleton
+   * evaluation).
+   * @param {FP_Decimal|number|bigint} exponent
    * @returns {FP_Decimal_Native|null} null if the result is NaN.
    */
   power(exponent) {
-    const exponentVal = this._toNumber(exponent);
+    const exponentVal = exponent instanceof FP_Decimal ?
+      exponent.toNumber() : Number(exponent);
     const res = Math.pow(this.value, exponentVal);
     return isNaN(res) ? null : new FP_Decimal_Native(res);
   }
@@ -3997,12 +4038,23 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Rounds this decimal to the specified precision.
+   * The precision is not type-checked; the caller must pass an integer (the
+   * FHIRPath `round()` function does so via the `Integer` singleton
+   * evaluation).
    * @param {number} [precision] - number of decimal places.
    * @returns {FP_Decimal_Native}
+   * @throws {RangeError} if the precision is negative.
    */
   round(precision) {
     if (precision === undefined) {
       return new FP_Decimal_Native(Math.round(this.value));
+    }
+    if (precision < 0) {
+      throw new RangeError(
+        'round() precision must be a non-negative integer');
+    }
+    if (precision > this.decimalPlaces) {
+      return new FP_Decimal_Native(this.value);
     }
     const scale = Math.pow(10, precision);
     return new FP_Decimal_Native(Math.round(this.value * scale) / scale);
@@ -4129,9 +4181,9 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Converts another value to a JavaScript number for arithmetic.
-   * @param {FP_Decimal|number|string} other
+   * @param {FP_Decimal|number|bigint|string} other
    * @returns {number}
-   * @throws {Error} if the value cannot be converted.
+   * @throws {DecimalConversionError} if the value cannot be converted.
    * @private
    */
   _toNumber(other) {
@@ -4143,16 +4195,12 @@ class FP_Decimal_Native extends FP_Decimal {
         return Number(other);
       } else if (typeOfOther === 'number') {
         return other;
-      } else if (typeOfOther === 'string' &&
-        /^\s*[+-]?([0-9]+)(\.[0-9]+)?([eE][+-]?[0-9]+)?\s*$/.test(other)) {
-        const val = parseFloat(other);
-        if (isNaN(val)) {
-          throw new Error(`Invalid decimal value: ${other}`);
-        }
-        return val;
+      } else if (typeOfOther === 'string' && DECIMAL_STRING_RE.test(other)) {
+        return parseFloat(other);
       }
     }
-    throw new Error(`Cannot convert ${other} to a number`);
+    throw new DecimalConversionError(
+      `Cannot convert ${typeof other} to a number`);
   }
 
 }
@@ -4166,6 +4214,8 @@ class FP_Decimal_Precise extends FP_Decimal {
   /**
    * Constructs an FP_Decimal_Precise from the given value.
    * @param {FP_Decimal|Decimal|number|bigint|string} value - the value to convert.
+   * @throws {DecimalConversionError} if the value cannot be converted to a
+   *  decimal.
    */
   constructor(value) {
     super();
@@ -4190,16 +4240,13 @@ class FP_Decimal_Precise extends FP_Decimal {
         this.asStr = this.value.toString();
         this.decimalPlaces = this.value.decimalPlaces();
         this.decimalPrecision = this.decimalPlaces;
-      } else if (typeOfValue === 'string') {
-        try {
-          this.value = new Decimal(value);
-        } catch {
-          throw new Error(`Invalid decimal value: ${value}`);
-        }
+      } else if (typeOfValue === 'string' && DECIMAL_STRING_RE.test(value)) {
+        this.value = new Decimal(value);
         this.asStr = value;
         this.decimalPlacesFromString(value);
       } else {
-        throw new Error(`Cannot convert ${typeOfValue} to a decimal`);
+        throw new DecimalConversionError(
+          `Cannot convert ${typeOfValue} to a decimal`);
       }
     }
     // TODO: consider adding checks for underflow and overflow here
@@ -4222,6 +4269,8 @@ class FP_Decimal_Precise extends FP_Decimal {
    * Creates an FP_Decimal_Precise instance from the given value.
    * @param {number|string|FP_Decimal} value - the value to convert.
    * @returns {FP_Decimal_Precise}
+   * @throws {DecimalConversionError} if the value cannot be converted to a
+   *  decimal.
    */
   static getDecimal(value) {
     return new FP_Decimal_Precise(value);
@@ -4350,7 +4399,9 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Returns the logarithm of this decimal in the given base.
-   * @param {FP_Decimal|Decimal|number|string} base
+   * The base is not type-checked; the caller must validate it (the FHIRPath
+   * `log()` function does so via the `Number` singleton evaluation).
+   * @param {FP_Decimal|Decimal|number|bigint} base
    * @returns {FP_Decimal_Precise}
    */
   log(base) {
@@ -4361,7 +4412,10 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Raises this decimal to the given power.
-   * @param {FP_Decimal|Decimal|number|string} exponent
+   * The exponent is not type-checked; the caller must validate it (the
+   * FHIRPath `power()` function does so via the `Number` singleton
+   * evaluation).
+   * @param {FP_Decimal|Decimal|number|bigint} exponent
    * @returns {FP_Decimal_Precise|null} null if the result is NaN.
    */
   power(exponent) {
@@ -4422,14 +4476,27 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Rounds this decimal to the specified precision using ROUND_HALF_UP.
+   * The precision is not type-checked; the caller must pass an integer (the
+   * FHIRPath `round()` function does so via the `Integer` singleton
+   * evaluation).
    * @param {number} [precision] - number of decimal places.
    * @returns {FP_Decimal_Precise}
+   * @throws {RangeError} if the precision is negative.
    */
   round(precision) {
     if (precision === undefined) {
-      return new FP_Decimal_Precise(this.value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP));
+      return new FP_Decimal_Precise(
+        this.value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP));
     }
-    return new FP_Decimal_Precise(this.value.toDecimalPlaces(Number(precision), Decimal.ROUND_HALF_UP));
+    if (precision < 0) {
+      throw new RangeError(
+        'round() precision must be a non-negative integer');
+    }
+    if (precision > this.decimalPlaces) {
+      return new FP_Decimal_Precise(this.value);
+    }
+    return new FP_Decimal_Precise(this.value.toDecimalPlaces(precision,
+      Decimal.ROUND_HALF_UP));
   }
 
 
@@ -4558,9 +4625,9 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Converts another value to a decimal.js Decimal for arithmetic.
-   * @param {FP_Decimal|Decimal|number|string} other
+   * @param {FP_Decimal|Decimal|number|bigint|string} other
    * @returns {Decimal}
-   * @throws {Error} if the value cannot be converted.
+   * @throws {DecimalConversionError} if the value cannot be converted.
    * @private
    */
   _toDecimal(other) {
@@ -4571,11 +4638,19 @@ class FP_Decimal_Precise extends FP_Decimal {
     } else if (other instanceof FP_Decimal_Native) {
       return new Decimal(other.value);
     } else {
-      try {
-        return new Decimal(other);
-      } catch {
-        throw new Error(`Cannot convert ${other} to Decimal`);
+      const typeOfOther = typeof other;
+      if (typeOfOther === 'string') {
+        if (DECIMAL_STRING_RE.test(other)) {
+          return new Decimal(other);
+        }
+      } else {
+        try {
+          return new Decimal(other);
+          /* eslint-disable-next-line no-empty */
+        } catch {}
       }
+      throw new DecimalConversionError(
+        `Cannot convert ${typeOfOther} to Decimal`);
     }
   }
 
@@ -4593,6 +4668,7 @@ module.exports = {
   FP_Decimal,
   FP_Decimal_Native,
   FP_Decimal_Precise,
+  DecimalConversionError,
   timeRE,
   dateTimeRE,
   dateRE,

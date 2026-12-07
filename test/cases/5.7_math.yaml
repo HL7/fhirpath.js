@@ -224,6 +224,26 @@ tests:
   - desc: '** Error rounding due to too many input parameters'
     expression: Math.n3.round([3, 5])
     error: true
+  - desc: '** Error rounding with a negative precision'
+    preciseMath: [false, true]
+    expression: Math.d3.round(-1)
+    error: true
+  - desc: '** Error rounding a quantity with a negative precision'
+    preciseMath: [false, true]
+    expression: 2.315 's'.round(-1)
+    error: true
+  - desc: '** Precision greater than the number of decimal places keeps the value'
+    preciseMath: [false, true]
+    expression: 1.25.round(400)
+    result: [1.25]
+  - desc: '** Can round with a precision given as an integer-valued Decimal'
+    preciseMath: [false, true]
+    expression: 1.25.round(2/2)
+    result: [1.3]
+  - desc: '** Can round with a precision given as a unitless Quantity'
+    preciseMath: [false, true]
+    expression: 1.25.round(1 '1')
+    result: [1.3]
     
   - desc: '5.7.9 sqrt() : Decimal'
   - desc: '** Can take square root'

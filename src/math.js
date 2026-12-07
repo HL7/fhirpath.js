@@ -1,6 +1,6 @@
 // This file holds code to hande the FHIRPath Math functions.
 
-const {FP_Type, FP_Decimal, FP_TimeBase} = require('./types');
+const {FP_Type, FP_Decimal, FP_TimeBase, TypeInfo} = require('./types');
 const util = require("./utilities");
 
 /**
@@ -20,6 +20,21 @@ const engine = {};
 engine.amp = function(x, y){
   return (x || "") + (y || "");
 };
+
+
+/**
+ * Creates an error for a binary arithmetic operator whose operands are not
+ * singletons. The message reports the operand sizes rather than their
+ * contents to keep it short and free of resource data.
+ * @param {string} op - the operator symbol, e.g. '+'.
+ * @param {Array} xs - the left operand collection.
+ * @param {Array} ys - the right operand collection.
+ * @returns {Error} the error to throw.
+ */
+function operandsError(op, xs, ys) {
+  return new Error("Cannot apply '" + op + "' to collections of " +
+    xs.length + " and " + ys.length + " items");
+}
 
 
 /**
@@ -67,7 +82,7 @@ engine.plus = function(xs, ys) {
     }
     return ctx.getDecimal(x).plus(y);
   }
-  throw new Error("Cannot " + util.toJSON(xs) + " - " + util.toJSON(ys));
+  throw operandsError('+', xs, ys);
 };
 
 
@@ -106,7 +121,7 @@ engine.minus = function(xs, ys) {
     }
     return ctx.getDecimal(x).minus(y);
   }
-  throw new Error("Cannot " + util.toJSON(xs) + " - " + util.toJSON(ys));
+  throw operandsError('-', xs, ys);
 };
 
 
@@ -145,7 +160,7 @@ engine.mul = function(xs, ys){
     return ctx.getDecimal(x).mul(y);
   }
 
-  throw new Error("Cannot " + util.toJSON(xs) + " * " + util.toJSON(ys));
+  throw operandsError('*', xs, ys);
 };
 
 
@@ -173,7 +188,7 @@ engine.div = function(xs, ys){
     }
     return ctx.getDecimal(x).div(y);
   }
-  throw new Error("Cannot " + util.toJSON(xs) + " / " + util.toJSON(ys));
+  throw operandsError('/', xs, ys);
 };
 
 
@@ -247,8 +262,8 @@ function callSingletonMethod(x, handler, expectedType) {
     return [];
   }
   if (x.length !== 1) {
-    throw new Error("Unexpected collection" + util.toJSON(x) +
-      "; expected " + expectedType);
+    throw new Error("Unexpected collection of " + x.length +
+      " items; expected " + expectedType);
   }
   const val = util.valDataConverted(x[0]);
   if (val == null) {
@@ -259,11 +274,27 @@ function callSingletonMethod(x, handler, expectedType) {
 
 
 /**
- * Normalizes the optional boundary precision argument to a JavaScript integer.
+ * Creates an error for a math function whose input item has an unsupported
+ * type. The message reports the type name rather than the value to keep it
+ * short and free of resource data.
+ * @param {string} expectedType - description of the expected type, e.g.
+ *   "a number".
+ * @param {Array} x - the input collection (singleton).
+ * @returns {Error} the error to throw.
+ */
+function unexpectedTypeError(expectedType, x) {
+  return new Error("Expected " + expectedType + ", but got " +
+    TypeInfo.fromValue(x[0]));
+}
+
+
+/**
+ * Normalizes the optional precision argument of `round()`,
+ * `lowBoundary()`, and `highBoundary()` to a JavaScript integer.
  * @param {number|FP_Decimal} [precision] - requested precision.
  * @returns {number|undefined} normalized precision, or undefined if omitted.
  */
-function normalizeBoundaryPrecision(precision) {
+function normalizePrecision(precision) {
   if (precision === undefined) {
     return undefined;
   }
@@ -287,7 +318,7 @@ const BOUNDARY_EXPECTED_TYPE = "a Decimal, Date, DateTime, or Time";
  * @returns {FP_Type|Array|null} boundary value, empty collection, or null.
  */
 function boundary(ctx, x, precision, methodName) {
-  const requestedPrecision = normalizeBoundaryPrecision(precision);
+  const requestedPrecision = normalizePrecision(precision);
   return callSingletonMethod(x, (val) => {
     if (val instanceof FP_Decimal || val instanceof FP_TimeBase) {
       return val[methodName](requestedPrecision);
@@ -296,8 +327,7 @@ function boundary(ctx, x, precision, methodName) {
     if (typeOfVal === 'number' || typeOfVal === 'bigint') {
       return ctx.getDecimal(val)[methodName](requestedPrecision);
     }
-    throw new Error("Expected " + BOUNDARY_EXPECTED_TYPE + ", but got " +
-      util.toJSON(val ?? x));
+    throw unexpectedTypeError(BOUNDARY_EXPECTED_TYPE, x);
   }, BOUNDARY_EXPECTED_TYPE);
 }
 
@@ -322,7 +352,7 @@ engine.abs = function(x){
     } else if (val instanceof FP_Type) {
       return val.abs();
     }
-    throw new Error("Expected a number or a Quantity, but got " + util.toJSON(val ?? x));
+    throw unexpectedTypeError("a number or a Quantity", x);
   }, "a number or a Quantity");
 };
 
@@ -345,7 +375,7 @@ engine.ceiling = function(x) {
     if (val instanceof FP_Type) {
       return val.ceiling();
     }
-    throw new Error("Expected a number or a Quantity, but got " + util.toJSON(val ?? x));
+    throw unexpectedTypeError("a number or a Quantity", x);
   }, "a number or a Quantity");
 };
 
@@ -370,7 +400,7 @@ engine.exp = function(x){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).exp();
     }
-    throw new Error("Expected a number, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number", x);
   }, "a number");
 };
 
@@ -393,7 +423,7 @@ engine.floor = function(x) {
     if (val instanceof FP_Type) {
       return val.floor();
     }
-    throw new Error("Expected a number or a Quantity, but got " + util.toJSON(val ?? x));
+    throw unexpectedTypeError("a number or a Quantity", x);
   }, "a number or a Quantity");
 };
 
@@ -418,7 +448,7 @@ engine.ln = function(x) {
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).ln();
     }
-    throw new Error("Expected a number, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number", x);
   }, "a number");
 };
 
@@ -444,7 +474,7 @@ engine.log = function(x, base){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).log(base);
     }
-    throw new Error("Expected a number, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number", x);
   }, "a number");
 };
 
@@ -456,8 +486,8 @@ engine.log = function(x, base){
  * See https://hl7.org/fhirpath/#powerexponent-integer-decimal
  * @param {Array} x - the input collection (singleton).
  * @param {number|FP_Decimal} exponent - the exponent to raise the value to.
- * @returns {FP_Decimal|Array} the result of x^exponent, or an empty array if
- *   the input is empty or null.
+ * @returns {FP_Decimal|Array|null} the result of x^exponent, null if the
+ *   result is NaN, or an empty array if the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.power = function(x, exponent){
@@ -470,7 +500,7 @@ engine.power = function(x, exponent){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).power(exponent);
     }
-    throw new Error("Expected a number, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number", x);
   }, "a number");
 };
 
@@ -482,13 +512,18 @@ engine.power = function(x, exponent){
  * and BigInt.
  * See https://hl7.org/fhirpath/#roundprecision-integer-decimal
  * @param {Array} x - the input collection (singleton).
- * @param {number} [precision] - the number of decimal places to round to.
+ * @param {number|FP_Decimal|Array} [precision] - the number of decimal places
+ *   to round to (an integer, validated by the `Integer` singleton
+ *   evaluation); an empty collection means 0.
  * @returns {number|FP_Type|Array} the rounded value, or an empty array if
  *   the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
+ * @throws {RangeError} if the precision is negative.
  */
 engine.round = function(x, precision){
   const ctx = this;
+  precision = Array.isArray(precision) ? undefined :
+    normalizePrecision(precision);
   return callSingletonMethod(x, (val) => {
     if (val instanceof FP_Type) {
       return val.round(precision);
@@ -497,7 +532,7 @@ engine.round = function(x, precision){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(val).round(precision);
     }
-    throw new Error("Expected a number or a Quantity, but got " + util.toJSON(val ?? x));
+    throw unexpectedTypeError("a number or a Quantity", x);
   }, "a number or a Quantity");
 };
 
@@ -522,7 +557,7 @@ engine.sqrt = function(x){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).sqrt();
     }
-    throw new Error("Expected a number, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number", x);
   }, "a number");
 };
 
@@ -548,7 +583,7 @@ engine.truncate = function(x){
     if (typeOfNum === 'number' || typeOfNum === 'bigint') {
       return ctx.getDecimal(num).truncate();
     }
-    throw new Error("Expected a number or a Quantity, but got " + util.toJSON(num ?? x));
+    throw unexpectedTypeError("a number or a Quantity", x);
   }, "a number or a Quantity");
 };
 

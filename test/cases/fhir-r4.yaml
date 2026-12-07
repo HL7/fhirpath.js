@@ -1470,7 +1470,6 @@ tests:
         expression: iif(1 | 2 | 3, true, false)
         error: true
         model: r4
-        disable: true
       - desc: '** testCollectionBoolean2'
         inputfile: patient-example.json
         expression: iif({}, true, false)
@@ -1850,7 +1849,6 @@ tests:
         expression: ('item1' | 'item2').iif(true, 'true-result', 'false-result')
         error: true
         model: r4
-        disable: true
       - desc: '** testIif11'
         inputfile: patient-example.json
         expression: ('context').iif($this = 'context','true-result', 'false-result')

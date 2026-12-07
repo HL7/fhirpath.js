@@ -1682,7 +1682,6 @@ tests:
         expression: iif(1 | 2 | 3, true, false)
         error: true
         model: r5
-        disable: true
       - desc: '** empty collection as criterion evaluates to false'
         inputfile: patient-example.json
         expression: iif({}, true, false)
@@ -2071,7 +2070,6 @@ tests:
         expression: ('item1' | 'item2').iif(true, 'true-result', 'false-result')
         error: true
         model: r5
-        disable: true
       - desc: '** testIif11'
         inputfile: patient-example.json
         expression: ('context').iif($this = 'context','true-result', 'false-result')
