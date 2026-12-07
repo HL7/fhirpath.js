@@ -384,6 +384,14 @@ tests:
     - expression: (1 year).toQuantity('seconds') + (1 'a').toQuantity('s') = 63093600 seconds # 365*24*60*60 seconds + 31557600 's'
       preciseMath: [false, true]
       result: [true]
+    # A conversion between special units that produces a non-finite number
+    # (the logarithm of a negative value) results in empty
+    - expression: 1 'B[W]' + -1 'W'
+      preciseMath: [false, true]
+      result: []
+    - expression: -1 'W' + 1 'B[W]'
+      preciseMath: [false, true]
+      result: []
     - expression: 1 year - 6 months - 1 year + 18 months = 1 year
       preciseMath: [false, true]
       result: [true]
@@ -530,6 +538,14 @@ tests:
     - expression: (1 year).toQuantity('seconds') - (1 'a').toQuantity('s') = -21600 seconds  # 365*24*60*60 seconds - 31557600 's'
       preciseMath: [false, true]
       result: [true]
+    # A conversion between special units that produces a non-finite number
+    # (the logarithm of a negative value) results in empty
+    - expression: 1 'B[W]' - -1 'W'
+      preciseMath: [false, true]
+      result: []
+    - expression: -1 'W' - 1 'B[W]'
+      preciseMath: [false, true]
+      result: []
     - expression: 3 year - 1 year = 2 year
       preciseMath: [false, true]
       result: [true]

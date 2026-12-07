@@ -41,8 +41,8 @@ function normalizeStr(x) {
  *   equality (see https://hl7.org/fhirpath/#equals).
  *   true, if comparing objects for equivalence
  *   (see https://hl7.org/fhirpath/#equivalent).
- * @return {boolean|undefined} - may return undefined, if opts.fuzzy === false
- *  and the objects are not comparable.
+ * @return {boolean|undefined} - may return undefined if the objects are not
+ *  comparable (e.g. quantities with units that are not commensurable).
  */
 function deepEqual(ctx, v1, v2, opts) {
   const v1IsResourceNode = v1 instanceof ResourceNode;
@@ -181,8 +181,10 @@ function isUndefinedOrNull(value) {
  * @param {Object} a - the first object to compare.
  * @param {Object} b - the second object to compare.
  * @param {Object} [opts] - comparison options (see {@link deepEqual}).
- * @returns {boolean} true if the two objects are structurally equal,
- *   false otherwise.
+ * @returns {boolean|undefined} true if the two objects are structurally
+ *   equal, false otherwise. May return undefined only for single-item arrays
+ *   whose items are not comparable (e.g. quantities with units that are not
+ *   commensurable); for multiple items, such a result is treated as false.
  */
 function objEquiv(ctx, a, b, opts) {
   var i, key;
@@ -222,6 +224,10 @@ function objEquiv(ctx, a, b, opts) {
     key = ka[0];
     return deepEqual(ctx, a[key], b[key], opts);
   }
+  // For multiple items, an "undefined" (not comparable) result for an item is
+  // intentionally treated as false: per the FHIRPath specification
+  // (https://hl7.org/fhirpath/#equals), "Each item must be equal ...
+  // Otherwise, equals returns false."
   for (i = ka.length - 1; i >= 0; i--) {
     key = ka[i];
     if (!deepEqual(ctx, a[key], b[key], opts)) return false;
