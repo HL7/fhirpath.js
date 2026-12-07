@@ -84,13 +84,13 @@
     "eslint": "^9.39.3",
     "eslint-plugin-es-x": "^9.7.0",
     "fhir-tool": "^5.0.2",
-    "glob": "^13.0.6",
+    "glob": "^14.0.6",
     "globals": "^17.3.0",
     "jasmine-spec-reporter": "^4.2.1",
     "jest": "^30.5.2",
     "lodash": "^4.17.23",
     "open": "^8.4.0",
-    "rimraf": "^3.0.0",
+    "rimraf": "^6.1.4",
     "tinybench": "^6.0.0",
     "tmp": "^0.2.5",
     "tsd": "^0.31.1",
@@ -108,7 +108,11 @@
         "argparse": "^2.0.1"
       }
     },
-    "lodash": "$lodash"
+    "glob": "$glob",
+    "lodash": "$lodash",
+    "test-exclude": {
+      "minimatch": "^11.0.9"
+    }
   },
   "engines": {
     "node": ">=20.0.0"
@@ -117,7 +121,7 @@
     "directory": "test/typescript"
   },
   "scripts": {
-    "generateParser": "cd src/parser; rimraf ./generated/*; java -Xmx500M -cp \"../../antlr-4.9.3-complete.jar:$CLASSPATH\" org.antlr.v4.Tool -o generated -Dlanguage=JavaScript FHIRPath.g4; node ../../scripts/fix-parser-imports.js",
+    "generateParser": "cd src/parser; rimraf --glob ./generated/*; java -Xmx500M -cp \"../../antlr-4.9.3-complete.jar:$CLASSPATH\" org.antlr.v4.Tool -o generated -Dlanguage=JavaScript FHIRPath.g4; node ../../scripts/fix-parser-imports.js",
     "build": "cd browser-build && rimraf fhirpath.zip && webpack && es-check es2020 \"*.min.js\" --checkFeatures && bestzip fhirpath.zip LICENSE.md fhirpath.min.js fhirpath.r5.min.js fhirpath.r4.min.js fhirpath.stu3.min.js fhirpath.dstu2.min.js && rimraf  LICENSE.md",
     "build:esm": "node scripts/build-esm.mjs",
     "prepare": "npm run build:esm",
