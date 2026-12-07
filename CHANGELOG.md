@@ -3,7 +3,7 @@
 This log documents significant changes for each release.  This project follows
 [Semantic Versioning](http://semver.org/).
 
-## [6.0.0] - 2026-11-04
+## [6.0.0] - 2026-11-13
 ### Changed
 - Updated `@lhncbc/ucum-lhc` to `^8.0.1`, which improves `'%[slope]'`
   conversions (e.g. `45 'deg' ~ 100 '%[slope]'` is now `true`).
@@ -12,23 +12,21 @@ This log documents significant changes for each release.  This project follows
   on the previous `false`/`true` result (e.g. `(1 'cm' = 1 's').not()`) now
   receive empty.
 - Memory used by UCUM unit caches is now bounded.
-- `iif()` now follows the specification (breaking change): it signals an
-  error when its input collection or criterion has more than one item, and
-  treats a single non-Boolean criterion as true, so `iif('text', 'a', 'b')`
-  returns `'a'`.
-  Note: `iif()` on a multi-item collection, such as `Patient.name.iif(...)`
-  or a bare `iif(...)` evaluated against an array of resources, now raises
-  an error; use `Patient.name.select(iif(...))` to evaluate it per item.
-- Collection-size and type-mismatch error messages no longer include values
-  or resource data. Errors for multi-item collections report the number of
-  items, and errors for values of an unexpected or invalid type (function
-  arguments, operators, math functions, `sort()`, decimal conversion, and
-  `%factory` functions) report the type name, e.g.
-  `Expected integer, but got FHIR.Patient`.
-- `round()` now signals an error when the precision is negative, with and
-  without `preciseMath`; previously, without `preciseMath`, `1.5.round(-1)`
-  returned `0`.
-
+- `iif()` now follows the specification: it signals an error when its input or
+  criterion has more than one item, and treats a single non-Boolean criterion as
+  true. Use `select(iif(...))` to evaluate it per item.
+- The `+`, `-`, `*`, and `/` operators accept only the operand types defined by
+  the specification, and `sum()` and `avg()` accept only numbers and UCUM
+  Quantities without a comparator. Strings are no longer converted to numbers,
+  so `1 + '1.5'` and `('1' | '2').avg()` signal an error.
+  `'a' + 'b'` and `1 year + @2020-01-01` still work.
+- `round()` signals an error for a negative precision (previously,
+  without `preciseMath`, `1.5.round(-1)` returned `0`).
+- Error messages no longer include values or resource data: they report
+  the number of items or the type name, e.g.
+  `Cannot apply '+' to System.Integer and System.String`. For a FHIR
+  Quantity that cannot be converted to a System.Quantity, the reason is
+  added, e.g. `FHIR.Quantity (non-UCUM)`.
 ### Fixed
 - Quantity equivalence (`~`, `!~`) follows the FHIRPath specification and
   always returns `true` or `false`: values are converted to the least granular
@@ -42,7 +40,7 @@ This log documents significant changes for each release.  This project follows
   `23 ~ 23 '1'` and `2L > 1 '1'` are `true`).
 - Equality, equivalence, and comparison of quantities with different units,
   including special units such as `'Cel'` or `'B[W]'`, give the same result
-  whichever operand comes first (e.g. `0.001 'mm' > 0 'km'` is `true`). Note:
+  whichever operand comes first (e.g. `0 'km' < 0.001 'mm'` is `true`). Note:
   without `preciseMath`, converting to a much more granular unit can add
   floating-point error (e.g. `32.56 'L' = 32560000 'uL'` is `false`).
 - Quantities with special units whose conversion is out of range in one
@@ -51,11 +49,16 @@ This log documents significant changes for each release.  This project follows
 - Instance selectors support IE11.
 - Error messages for `in`, `+`, and `%factory.Identifier()` now name the
   correct operand, operator, and function signature.
-- `%factory.decimal()` now accepts only strings in the FHIR decimal format,
-  with and without `preciseMath`; values such as `'NaN'`, `'Infinity'`,
-  `'0x1F'`, `' 1.5 '`, `'+1.5'`, and `'007'` signal an error.
-- With `preciseMath`, errors from `round()` for invalid arguments no longer
-  include the argument value.
+- `%factory.decimal()` accepts only strings in the FHIR decimal format;
+  values such as `'NaN'`, `' 1.5 '`, and `'007'` signal an error.
+- Errors for date/time arithmetic with a number or an unsupported unit,
+  e.g. `@2020-01-01 + 1` or `@2018 + 1 'a'`, now name the operand types
+  instead of listing all supported units.
+- Adding two Long values now keeps full precision without `preciseMath`,
+  e.g. `9007199254740993L + 0L` returns `9007199254740993`.
+- `round()` with a very large precision returns the input; previously it
+  returned `NaN` for a precision above 308, or, with `preciseMath`,
+  signaled an error above 10^9.
 
 ## [5.2.3] - 2026-10-27
 ### Fixed

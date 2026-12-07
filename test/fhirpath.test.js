@@ -40,26 +40,37 @@ expect.extend({
 
 
   /**
-   * Custom matcher to check if a caught exception is not null.
+   * Custom matcher to check if a caught exception is not null and, if an
+   * expected message is specified, that the exception has that message.
    * @param {Error|string|null} received - caught exception in
    *  the generateTest function or null. This should be `Error` or `string` if
    *  the `fhirpath.js` code threw an error, or null.
    * @param {*} unexpectedResult - The unexpected result to include in the error
    *  message if the check fails.
+   * @param {string} [expectedMessage] - the expected error message.
    * @returns {Object} - An object indicating whether the check passed and
    *  an optional message.
    */
-  isError(received, unexpectedResult) {
-    if (received !== null) {
-      return {
-        pass: true
-      };
-    } else {
+  isError(received, unexpectedResult, expectedMessage) {
+    if (received === null) {
       return {
         message: () => `Expected an error to be thrown, but the returned result is ${util.toJSON(unexpectedResult)}.`,
         pass: false
       };
     }
+    if (expectedMessage !== undefined) {
+      const actualMessage = received instanceof Error ?
+        received.message : String(received);
+      if (actualMessage !== expectedMessage) {
+        return {
+          message: () => `Expected an error with the message "${expectedMessage}", but got "${actualMessage}".`,
+          pass: false
+        };
+      }
+    }
+    return {
+      pass: true
+    };
   }
   
 });
@@ -144,7 +155,9 @@ const generateTest = (test, testResource) => {
       }
     }
     else if (test.error) {
-      expect(exception).isError(result);
+      // `error` is either `true` or the expected error message.
+      expect(exception).isError(result,
+        typeof test.error === 'string' ? test.error : undefined);
     }
     if (test.disableConsoleLog)
       console.log = console_log;

@@ -15,6 +15,74 @@ tests:
     result:
       - true
 
+  - desc: '** adding two Longs above 2^53 does not lose precision'
+    preciseMath: [false, true]
+    expression: 9007199254740993L + 0L = 9007199254740993L
+    result:
+      - true
+
+  - desc: '** adding an Integer to a Long above 2^53 does not lose precision'
+    preciseMath: [false, true]
+    expression: 9007199254740993L + 1 = 9007199254740994L
+    result:
+      - true
+
+  - desc: '** adding a Long above 2^53 to an Integer does not lose precision'
+    preciseMath: [false, true]
+    expression: 1 + 9007199254740993L = 9007199254740994L
+    result:
+      - true
+
+  - desc: '** subtracting an Integer from a Long above 2^53 does not lose precision'
+    preciseMath: [false, true]
+    expression: 9007199254740993L - 1 = 9007199254740992L
+    result:
+      - true
+
+  - desc: '** subtracting a Long above 2^53 from an Integer does not lose precision'
+    preciseMath: [false, true]
+    expression: 1 - 9007199254740993L = -9007199254740992L
+    result:
+      - true
+
+  - desc: '** sum() of Longs above 2^53 does not lose precision'
+    preciseMath: [false, true]
+    expression: (9007199254740993L | 1L).sum() = 9007199254740994L
+    result:
+      - true
+
+  - desc: '** sum() of Longs returns a Long'
+    preciseMath: [false, true]
+    expression: (1L | 2L).sum() is Long
+    result:
+      - true
+
+  - desc: '** sum() of a Long above 2^53 and an Integer does not lose precision'
+    preciseMath: [false, true]
+    expression: (9007199254740993L | 1).sum() = 9007199254740994L
+    result:
+      - true
+
+  - desc: '** sum() of an Integer and a Long above 2^53 does not lose precision'
+    preciseMath: [false, true]
+    expression: (1 | 9007199254740993L).sum() = 9007199254740994L
+    result:
+      - true
+
+  - desc: '** sum() of an integer64 value from a resource and a Long'
+    model: r5
+    preciseMath: [false, true]
+    expression: >-
+      Parameters.parameter.value.combine(1L).sum() = 12345678901234567891L
+    result:
+      - true
+
+  - desc: '** avg() of Longs'
+    preciseMath: [false, true]
+    expression: (1L | 2L).avg()
+    result:
+      - 1.5
+
   # The following tests for converting literals to longs were copied and pasted
   # from similar tests for integers in fhir-r4.yaml:
   - desc: '** testLiteralLong1'

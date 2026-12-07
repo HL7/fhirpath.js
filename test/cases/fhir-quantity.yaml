@@ -200,7 +200,7 @@ tests:
         result: [true]
       - desc: Literal UCUM year is still invalid in date arithmetic
         expression: "(@2025 + 1 'a').empty()"
-        error: true
+        error: "Cannot apply '+' to System.Date and System.Quantity (not a calendar duration)"
       - desc: Literal UCUM year to calendar year remains unsupported
         expression: (1 'a').toQuantity('year').empty()
         result: [true]
@@ -228,3 +228,76 @@ tests:
       - desc: Quoted calendar hour is not treated as UCUM
         expression: (1 'hour').toQuantity('h').empty()
         result: [true]
+  - 'group: Error messages for a FHIR Quantity that cannot be converted to System.Quantity':
+      # see Use of FHIR Quantity: https://www.hl7.org/fhir/fhirpath.html#quantity
+      - desc: A non-UCUM system is reported in arithmetic errors
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'non-ucum').answer.value * 2"
+        error: "Cannot apply '*' to FHIR.Quantity (non-UCUM) and System.Integer"
+      - desc: A missing system is reported as non-UCUM
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "2 + QuestionnaireResponse.item.where(linkId = 'no-system').answer.value"
+        error: "Cannot apply '+' to System.Integer and FHIR.Quantity (non-UCUM)"
+      - desc: A missing value is reported in math function errors
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'no-value').answer.value.abs()"
+        error: "Expected a number or a Quantity, but got FHIR.Quantity (no value)"
+      - desc: A missing code is reported in avg() errors
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'no-code').answer.value.avg()"
+        error: "Expected a number or a Quantity, but got FHIR.Quantity (no code)"
+      - desc: The reason is reported in sum() errors
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'non-ucum').answer.value.sum()"
+        error: "Expected a number or a Quantity, but got FHIR.Quantity (non-UCUM)"
+      - desc: A value that is not a number is reported as invalid
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'invalid-value').answer.value * 2"
+        error: "Cannot apply '*' to FHIR.Quantity (invalid value) and System.Integer"
+      - desc: A code that is not a string is reported as invalid
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'invalid-code').answer.value.abs()"
+        error: "Expected a number or a Quantity, but got FHIR.Quantity (invalid code)"
+      - desc: The reason is reported in comparison errors
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'non-ucum').answer.value > 1 'mg'"
+        error: "InequalityExpression: Type FHIR.Quantity (non-UCUM) did not match type System.Quantity"
+      - desc: Only the first reason is reported (system before value)
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'non-ucum-no-value').answer.value / 2"
+        error: "Cannot apply '/' to FHIR.Quantity (non-UCUM) and System.Integer"
+      - desc: The reason is reported for an Age (a Quantity subtype)
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.contained.ofType(Condition).onset * 2"
+        error: "Cannot apply '*' to FHIR.Age (non-UCUM) and System.Integer"
+      - desc: The reason is reported for a Duration (a Quantity subtype)
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.contained.ofType(MedicationRequest).dispenseRequest.expectedSupplyDuration.abs()"
+        error: "Expected a number or a Quantity, but got FHIR.Duration (non-UCUM)"
+      - desc: A Quantity with a comparator signals an error in sum()
+        preciseMath: [false, true]
+        inputfile: quantity-not-convertible-example.json
+        model: 'r4'
+        expression: "QuestionnaireResponse.item.where(linkId = 'comparator').answer.value.sum()"
+        error: "Cannot convert a FHIR.Quantity that has a comparator"

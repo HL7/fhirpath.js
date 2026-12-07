@@ -1,6 +1,8 @@
 // This file holds code to hande the FHIRPath Math functions.
 
-const {FP_Type, FP_Decimal, FP_TimeBase, TypeInfo} = require('./types');
+const {
+  FP_Type, FP_Decimal, FP_Quantity, FP_TimeBase, TypeInfo, TimeUnitError
+} = require('./types');
 const util = require("./utilities");
 
 /**
@@ -38,16 +40,114 @@ function operandsError(op, xs, ys) {
 
 
 /**
+ * Creates an error for a binary arithmetic operator whose operand types are
+ * not supported by the specification. The message reports the type names
+ * rather than the values to keep it free of resource data; for a FHIR
+ * Quantity that cannot be converted to a System.Quantity, it also reports
+ * the reason (see TypeInfo.describeValue).
+ * @param {string} op - the operator symbol, e.g. '+'.
+ * @param {*} x - the left operand item (before conversion).
+ * @param {*} y - the right operand item (before conversion).
+ * @returns {Error} the error to throw.
+ */
+function operandTypesError(op, x, y) {
+  return new Error("Cannot apply '" + op + "' to " +
+    TypeInfo.describeValue(x) + " and " + TypeInfo.describeValue(y));
+}
+
+
+// Operand kinds of the arithmetic operators. They are bit flags so that a set
+// of supported kinds can be checked with a single `&`.
+const JS_NUMBER = 1;
+const BIGINT = 2;
+const DECIMAL = 4;
+const QUANTITY = 8;
+const DATE_TIME = 16;
+const STRING = 32;
+const PRIMITIVE_NUMBER = JS_NUMBER | BIGINT;
+const FP_NUMBER_OR_QUANTITY = DECIMAL | QUANTITY;
+const NUMBER_OR_QUANTITY = PRIMITIVE_NUMBER | FP_NUMBER_OR_QUANTITY;
+
+
+/**
+ * Returns the operand kind of a converted (non-null) operand value, or 0 if
+ * the value cannot be an operand of an arithmetic operator.
+ * There is no implicit conversion from String to a number, see
+ * https://hl7.org/fhirpath/#conversion
+ * @param {*} value - the operand value.
+ * @returns {number} one of the operand kind flags, or 0.
+ */
+function getOperandKind(value) {
+  const type = typeof value;
+  if (type === 'object') {
+    return value instanceof FP_Decimal ? DECIMAL :
+      value instanceof FP_Quantity ? QUANTITY :
+        value instanceof FP_TimeBase ? DATE_TIME : 0;
+  }
+  return type === 'number' ? JS_NUMBER :
+    type === 'bigint' ? BIGINT :
+      type === 'string' ? STRING : 0;
+}
+
+
+/**
+ * Checks whether a converted value is an Integer, Long, Decimal, or
+ * Quantity, i.e. a value that `sum()` and `avg()` accept.
+ * @param {*} value - the converted (non-null) value.
+ * @returns {boolean} true if the value is a number or a Quantity.
+ */
+engine.isNumberOrQuantity = function(value) {
+  return (getOperandKind(value) & NUMBER_OR_QUANTITY) !== 0;
+};
+
+
+/**
+ * Adds a Quantity to or subtracts it from a Date, DateTime, or Time (in
+ * either operand order for addition). If the Quantity's unit cannot be used
+ * in date/time arithmetic, signals an error that reports the operand types
+ * and the reason, e.g.
+ * `Cannot apply '+' to System.Date and System.Quantity (not a calendar
+ * duration)`.
+ * @param {string} op - the operator symbol, '+' or '-'.
+ * @param {FP_TimeBase|FP_Quantity} x - the converted left operand.
+ * @param {FP_TimeBase|FP_Quantity} y - the converted right operand.
+ * @param {*} origX - the left operand item (before conversion).
+ * @param {*} origY - the right operand item (before conversion).
+ * @returns {FP_TimeBase} the resulting date/time.
+ * @throws {Error} if the Quantity's unit is not supported.
+ */
+function dateTimeArithmetic(op, x, y, origX, origY) {
+  try {
+    return op === '+' ? x.plus(y) : x.minus(y);
+  } catch (e) {
+    if (!(e instanceof TimeUnitError)) {
+      throw e;
+    }
+    const reason = ' (' + e.reason + ')';
+    const isQuantityLeft = x instanceof FP_Quantity;
+    throw new Error("Cannot apply '" + op + "' to " +
+      TypeInfo.describeValue(origX) + (isQuantityLeft ? reason : '') +
+      " and " + TypeInfo.describeValue(origY) +
+      (isQuantityLeft ? '' : reason));
+  }
+}
+
+
+/**
  * Implements the FHIRPath `+` (addition) operator.
- * Supports string concatenation, numeric addition (including BigInt and
- * FP_Decimal), and addition on FP_Type instances (e.g. FP_Quantity,
- * FP_DateTime).
- * See https://hl7.org/fhirpath/#addition
+ * Supports addition of Integer, Long, Decimal, and Quantity values,
+ * concatenation of two strings, and adding a time-valued Quantity (e.g.
+ * `1 year` or `1 'd'`) to a Date, DateTime, or Time; any other right operand
+ * of a Date, DateTime, or Time, including a number, signals an error.
+ * As an extension, a Date, DateTime, or Time can also be added to a Quantity.
+ * See https://hl7.org/fhirpath/#addition and
+ * https://hl7.org/fhirpath/#datetime-arithmetic
  * @param {Array} xs - the left operand collection (singleton).
  * @param {Array} ys - the right operand collection (singleton).
  * @returns {*|Array} the result of addition, or an empty array if either
  *   operand is null.
- * @throws {Error} if the operands are not singletons.
+ * @throws {Error} if the operands are not singletons or their types are not
+ *   supported.
  */
 engine.plus = function(xs, ys) {
   const ctx = this;
@@ -61,26 +161,32 @@ engine.plus = function(xs, ys) {
     if (x == null || y == null) {
       return [];
     }
-    const typeOfX = typeof x;
-    const typeOfY = typeof y;
-    if (typeOfX === "string" && typeOfY === "string") {
-      return x + y;
-    }
-    if (x instanceof FP_Type) {
-      return x.plus(y);
-    }
-
-    if (y instanceof FP_Type) {
-      return y.plus(x);
-    }
-
-    if (typeof typeOfX === 'bigint') {
-      if (typeof typeOfY === 'bigint') {
+    const kindOfX = getOperandKind(x);
+    const kindOfY = getOperandKind(y);
+    if (kindOfY & NUMBER_OR_QUANTITY) {
+      if (kindOfX & FP_NUMBER_OR_QUANTITY) {
+        return x.plus(y);
+      }
+      if (kindOfX & PRIMITIVE_NUMBER) {
+        if (kindOfY & FP_NUMBER_OR_QUANTITY) {
+          return y.plus(x);
+        }
+        if (kindOfX === BIGINT) {
+          return kindOfY === BIGINT ? x + y : ctx.getDecimal(y).plus(x);
+        }
+        return ctx.getDecimal(x).plus(y);
+      }
+      if (kindOfX === DATE_TIME && kindOfY === QUANTITY) {
+        return dateTimeArithmetic('+', x, y, xs[0], ys[0]);
+      }
+    } else if (kindOfY === STRING) {
+      if (kindOfX === STRING) {
         return x + y;
       }
-      return ctx.getDecimal(y).plus(x);
+    } else if (kindOfY === DATE_TIME && kindOfX === QUANTITY) {
+      return dateTimeArithmetic('+', x, y, xs[0], ys[0]);
     }
-    return ctx.getDecimal(x).plus(y);
+    throw operandTypesError('+', xs[0], ys[0]);
   }
   throw operandsError('+', xs, ys);
 };
@@ -88,14 +194,18 @@ engine.plus = function(xs, ys) {
 
 /**
  * Implements the FHIRPath `-` (subtraction) operator.
- * Supports numeric subtraction (including BigInt and FP_Decimal) and
- * subtraction on FP_Type instances (e.g. FP_Quantity, FP_DateTime).
- * See https://hl7.org/fhirpath/#subtraction
+ * Supports subtraction of Integer, Long, Decimal, and Quantity values, and
+ * subtracting a time-valued Quantity (e.g. `1 year` or `1 'd'`) from a Date,
+ * DateTime, or Time; any other right operand of a Date, DateTime, or Time,
+ * including a number, signals an error.
+ * See https://hl7.org/fhirpath/#subtraction and
+ * https://hl7.org/fhirpath/#datetime-arithmetic
  * @param {Array} xs - the left operand collection (singleton).
  * @param {Array} ys - the right operand collection (singleton).
  * @returns {*|Array} the result of subtraction, or an empty array if either
  *   operand is null.
- * @throws {Error} if the operands are not singletons.
+ * @throws {Error} if the operands are not singletons or their types are not
+ *   supported.
  */
 engine.minus = function(xs, ys) {
   const ctx = this;
@@ -105,21 +215,27 @@ engine.minus = function(xs, ys) {
     if (x == null || y == null) {
       return [];
     }
-    if (x instanceof FP_Type) {
-      return x.minus(y);
-    }
-
-    if (y instanceof FP_Type) {
-      return y.negate().plus(x);
-    }
-
-    if (typeof x === 'bigint') {
-      if (typeof y === 'bigint') {
-        return x - y;
+    const kindOfX = getOperandKind(x);
+    const kindOfY = getOperandKind(y);
+    if (kindOfY & NUMBER_OR_QUANTITY) {
+      if (kindOfX & FP_NUMBER_OR_QUANTITY) {
+        return x.minus(y);
       }
-      return ctx.getDecimal(y).negate().plus(x);
+      if (kindOfX & PRIMITIVE_NUMBER) {
+        if (kindOfY & FP_NUMBER_OR_QUANTITY) {
+          return y.negate().plus(x);
+        }
+        if (kindOfX === BIGINT) {
+          return kindOfY === BIGINT ?
+            x - y : ctx.getDecimal(y).negate().plus(x);
+        }
+        return ctx.getDecimal(x).minus(y);
+      }
+      if (kindOfX === DATE_TIME && kindOfY === QUANTITY) {
+        return dateTimeArithmetic('-', x, y, xs[0], ys[0]);
+      }
     }
-    return ctx.getDecimal(x).minus(y);
+    throw operandTypesError('-', xs[0], ys[0]);
   }
   throw operandsError('-', xs, ys);
 };
@@ -127,14 +243,14 @@ engine.minus = function(xs, ys) {
 
 /**
  * Implements the FHIRPath `*` (multiplication) operator.
- * Supports numeric multiplication (including BigInt and FP_Decimal) and
- * multiplication on FP_Type instances (e.g. FP_Quantity).
+ * Supports multiplication of Integer, Long, Decimal, and Quantity values.
  * See https://hl7.org/fhirpath/#multiplication
  * @param {Array} xs - the left operand collection (singleton).
  * @param {Array} ys - the right operand collection (singleton).
  * @returns {*|Array} the result of multiplication, or an empty array if either
  *   operand is null.
- * @throws {Error} if the operands are not singletons.
+ * @throws {Error} if the operands are not singletons or their types are not
+ *   supported.
  */
 engine.mul = function(xs, ys){
   const ctx = this;
@@ -144,20 +260,21 @@ engine.mul = function(xs, ys){
     if (x == null || y == null) {
       return [];
     }
-    if (x instanceof FP_Type) {
-      return x.mul(y);
-    }
-    if (y instanceof FP_Type) {
-      return y.mul(x);
-    }
-
-    if (typeof x === 'bigint') {
-      if (typeof y === 'bigint') {
-        return x * y;
+    const kindOfX = getOperandKind(x);
+    const kindOfY = getOperandKind(y);
+    if (kindOfX & NUMBER_OR_QUANTITY && kindOfY & NUMBER_OR_QUANTITY) {
+      if (kindOfX & FP_NUMBER_OR_QUANTITY) {
+        return x.mul(y);
       }
-      return ctx.getDecimal(y).mul(x);
+      if (kindOfY & FP_NUMBER_OR_QUANTITY) {
+        return y.mul(x);
+      }
+      if (kindOfX === BIGINT) {
+        return kindOfY === BIGINT ? x * y : ctx.getDecimal(y).mul(x);
+      }
+      return ctx.getDecimal(x).mul(y);
     }
-    return ctx.getDecimal(x).mul(y);
+    throw operandTypesError('*', xs[0], ys[0]);
   }
 
   throw operandsError('*', xs, ys);
@@ -166,14 +283,14 @@ engine.mul = function(xs, ys){
 
 /**
  * Implements the FHIRPath `/` (division) operator.
- * Supports numeric division (including FP_Decimal) and division on FP_Type
- * instances (e.g. FP_Quantity).
+ * Supports division of Integer, Long, Decimal, and Quantity values.
  * See https://hl7.org/fhirpath/#division
  * @param {Array} xs - the left operand collection (singleton).
  * @param {Array} ys - the right operand collection (singleton).
  * @returns {*|Array} the result of division, or an empty array if either
  *   operand is null.
- * @throws {Error} if the operands are not singletons.
+ * @throws {Error} if the operands are not singletons or their types are not
+ *   supported.
  */
 engine.div = function(xs, ys){
   const ctx = this;
@@ -183,10 +300,13 @@ engine.div = function(xs, ys){
     if (x == null || y == null) {
       return [];
     }
-    if (x instanceof FP_Type) {
-      return x.div(y);
+    const kindOfX = getOperandKind(x);
+    if (kindOfX & NUMBER_OR_QUANTITY &&
+      getOperandKind(y) & NUMBER_OR_QUANTITY) {
+      return kindOfX & FP_NUMBER_OR_QUANTITY ?
+        x.div(y) : ctx.getDecimal(x).div(y);
     }
-    return ctx.getDecimal(x).div(y);
+    throw operandTypesError('/', xs[0], ys[0]);
   }
   throw operandsError('/', xs, ys);
 };
@@ -276,7 +396,9 @@ function callSingletonMethod(x, handler, expectedType) {
 /**
  * Creates an error for a math function whose input item has an unsupported
  * type. The message reports the type name rather than the value to keep it
- * short and free of resource data.
+ * short and free of resource data; for a FHIR Quantity that cannot be
+ * converted to a System.Quantity, it also reports the reason (see
+ * TypeInfo.describeValue).
  * @param {string} expectedType - description of the expected type, e.g.
  *   "a number".
  * @param {Array} x - the input collection (singleton).
@@ -284,7 +406,7 @@ function callSingletonMethod(x, handler, expectedType) {
  */
 function unexpectedTypeError(expectedType, x) {
   return new Error("Expected " + expectedType + ", but got " +
-    TypeInfo.fromValue(x[0]));
+    TypeInfo.describeValue(x[0]));
 }
 
 

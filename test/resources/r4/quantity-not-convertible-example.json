@@ -1,0 +1,108 @@
+{
+  "resourceType": "QuestionnaireResponse",
+  "contained": [{
+    "resourceType": "Condition",
+    "id": "non-ucum-age",
+    "subject": {
+      "reference": "Patient/example"
+    },
+    "onsetAge": {
+      "value": 2,
+      "unit": "years",
+      "system": "http://snomed.info/sct",
+      "code": "258707000"
+    }
+  },{
+    "resourceType": "MedicationRequest",
+    "id": "no-system-duration",
+    "status": "active",
+    "intent": "order",
+    "subject": {
+      "reference": "Patient/example"
+    },
+    "dispenseRequest": {
+      "expectedSupplyDuration": {
+        "value": 30,
+        "unit": "days"
+      }
+    }
+  }],
+  "status": "completed",
+  "item": [{
+    "linkId": "non-ucum",
+    "answer": [{
+      "valueQuantity": {
+        "value": 2,
+        "unit": "tablets",
+        "system": "http://snomed.info/sct",
+        "code": "385055001"
+      }
+    }]
+  },{
+    "linkId": "no-system",
+    "answer": [{
+      "valueQuantity": {
+        "value": 2,
+        "unit": "mg"
+      }
+    }]
+  },{
+    "linkId": "no-value",
+    "answer": [{
+      "valueQuantity": {
+        "unit": "mg",
+        "system": "http://unitsofmeasure.org",
+        "code": "mg"
+      }
+    }]
+  },{
+    "linkId": "no-code",
+    "answer": [{
+      "valueQuantity": {
+        "value": 2,
+        "unit": "mg",
+        "system": "http://unitsofmeasure.org"
+      }
+    }]
+  },{
+    "linkId": "non-ucum-no-value",
+    "answer": [{
+      "valueQuantity": {
+        "unit": "tablets",
+        "system": "http://snomed.info/sct",
+        "code": "385055001"
+      }
+    }]
+  },{
+    "linkId": "invalid-value",
+    "answer": [{
+      "valueQuantity": {
+        "value": "5",
+        "unit": "mg",
+        "system": "http://unitsofmeasure.org",
+        "code": "mg"
+      }
+    }]
+  },{
+    "linkId": "invalid-code",
+    "answer": [{
+      "valueQuantity": {
+        "value": 2,
+        "unit": "mg",
+        "system": "http://unitsofmeasure.org",
+        "code": 5
+      }
+    }]
+  },{
+    "linkId": "comparator",
+    "answer": [{
+      "valueQuantity": {
+        "value": 2,
+        "comparator": "<",
+        "unit": "mg",
+        "system": "http://unitsofmeasure.org",
+        "code": "mg"
+      }
+    }]
+  }]
+}
