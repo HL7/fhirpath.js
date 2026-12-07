@@ -3186,9 +3186,10 @@ ResourceNode.makeResNode = function(ctx, data, parentResNode, path, _data, fhirN
 
 
 // The set of available data types in the System namespace
-const availableSystemTypes = new Set();
-// IE11 probably doesn't support `new Set(iterable)`
-['Boolean', 'String', 'Integer', 'Long', 'Decimal', 'Date', 'DateTime', 'Time', 'Quantity'].forEach(i => availableSystemTypes.add(i));
+const availableSystemTypes = new Set([
+  'Boolean', 'String', 'Integer', 'Long', 'Decimal', 'Date', 'DateTime',
+  'Time', 'Quantity'
+]);
 
 /**
  * Object class defining type information.
@@ -3413,9 +3414,7 @@ TypeInfo.describeValue = function (value) {
 /**
  * Set of primitive data type names.
  */
-const primitives = new Set();
-// IE11 probably doesn't support `new Set(iterable)`
-[
+const primitives = new Set([
   "instant",
   "time",
   "date",
@@ -3446,7 +3445,7 @@ const primitives = new Set();
   "Date",
   "DateTime",
   "Time"
-].forEach(i => primitives.add(i));
+]);
 
 
 // Defines automatic conversion of FHIR types to FHIRPath(System) types.

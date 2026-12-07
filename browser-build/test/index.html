@@ -2,22 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>Test page for the browser build</title>
-  <style type="text/css">
-    ul {
-      list-style: none;
-    }
-
-    ul li.ok:before {
-      content: "\2714\0020";
-      color: green;
-    }
-    ul li.fail:before {
-      content: "\2716\0020";
-      color: red;
-    }
-  </style>
 </head>
 <body>
 <textarea id="expression" onkeyup="evaluateFP()"></textarea>
@@ -61,49 +46,5 @@ function evaluateFP() {
 }
 </script>
 
-<hr>
-Manual check of polyfill.js, each of the expressions below should be true:
-<ul id="tests">
-  <li class="fail">attempting to run tests...</li>
-</ul>
-<script>
-  /**
-   * Regular unit tests run in an environment that doesn't need polyfills.
-   * These tests below are needed only for IE. Open this file in IE 11
-   * after "npm run test", and confirm that the tests on this page pass.
-   */
-  document.querySelector('#tests').innerHTML = [
-    'Number.isInteger(1)',
-    '!Number.isInteger(1.1)',
-    '!Number.isInteger("1")',
-    '"Some text".startsWith("Some")',
-    '!"Some Text".startsWith("some")',
-    '"Some text".endsWith("text")',
-    '!"Some Text".endsWith("text")',
-    '"Some text again".includes("text")',
-    '"Some text again".includes("text", 5)',
-    '!"Some text again".includes("text", 6)',
-    'Object.assign({}, {a:1}).a === 1',
-    'Object.assign("123", {a:1}).a === 1',
-    'Object.assign("123", {a:1})[1] === "2"',
-    "fhirpath.evaluate({}, \"'first.\\nsecond'.matches('\\..s')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first.   second'.matches('\\..*s')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first[\\n]'.matches('t\\\\\\\\[.\\\\\\\\]')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first.  '.matches('t[.]')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first\\n'.matches('t[.]')\")[0] === false",
-    "fhirpath.evaluate({}, \"'first\\\\.second  '.matches('t\\\\\\\\.s')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first\\\\\\nsecond'.matches('t\\\\\\\\.s')\")[0] === false",
-    "fhirpath.evaluate({}, \"'first\\nsecond'.matches('t.s')\")[0] === true",
-    "fhirpath.evaluate({}, \"'first\\nsecond'.matches('t[.]s')\")[0] === false"
-  ].map(function (expr) {
-    var result;
-    try {
-      result = eval(expr);
-    } catch (e) {
-      result = false;
-    }
-    return '<li class="' + (result ? 'ok' : 'fail') + '"><code>' + expr + '</code></li>';
-  }).join('');
-</script>
 </body>
 </html>

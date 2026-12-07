@@ -277,6 +277,22 @@ tests:
     expression: "'first line\nsecond line'.matches('line.second')"
     result: [true]
 
+  - desc: '** matches with dotAll does not affect an escaped dot'
+    expression: "'first\nsecond'.matches('t\\\\.s')"
+    result: [false]
+
+  - desc: '** matches an escaped literal dot'
+    expression: "'first.second'.matches('t\\\\.s')"
+    result: [true]
+
+  - desc: '** matches with dotAll does not affect a dot in brackets'
+    expression: "'first\nsecond'.matches('t[.]s')"
+    result: [false]
+
+  - desc: '** matches a literal dot in brackets'
+    expression: "'first.second'.matches('t[.]s')"
+    result: [true]
+
   - desc: '** matches on a singleton with null value'
     inputfile: patient-example-2.json
     model: r4

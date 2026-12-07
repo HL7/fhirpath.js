@@ -13,25 +13,6 @@ const { TypeInfo, ResourceNode } = require("./types");
 const engine = {};
 
 
-/**
- * Builds a Set from an array of strings.
- * IE11 (the browser build target, see browser-build/webpack.config.js) does
- * not support `new Set(iterable)`: it accepts the argument and silently
- * ignores it, so an iterable argument would yield an empty Set rather than a
- * failure. The entries are therefore added one by one, as in src/types.js. An
- * empty allow list here would make every narrative invalid.
- * @param {Array<string>} names - the entries to add.
- * @returns {Set<string>}
- */
-function toSet(names) {
-  const set = new Set();
-  for (let i = 0; i < names.length; ++i) {
-    set.add(names[i]);
-  }
-  return set;
-}
-
-
 // Element names allowed inside FHIR narrative XHTML.
 // The FHIR narrative rules allow the basic formatting elements from chapters
 // 7-11 and 15 of HTML 4.0, plus anchors and images. Image maps (`map` and
@@ -47,7 +28,7 @@ const ALLOWED_ELEMENT_LIST = [
   "colgroup", "col", "thead", "tr", "tfoot", "tbody", "th", "td", "code",
   "samp", "img"
 ];
-const ALLOWED_ELEMENTS = toSet(ALLOWED_ELEMENT_LIST);
+const ALLOWED_ELEMENTS = new Set(ALLOWED_ELEMENT_LIST);
 
 
 // Attribute names allowed on any of the elements above.
@@ -81,7 +62,7 @@ const ALLOWED_ATTR_LIST = [
   "span", "align", "valign", "char", "charoff", "abbr", "axis",
   "headers", "scope", "rowspan", "colspan"
 ];
-const ALLOWED_ATTRS = toSet(ALLOWED_ATTR_LIST);
+const ALLOWED_ATTRS = new Set(ALLOWED_ATTR_LIST);
 
 
 // Attribute names allowed only on a particular element ("element.attribute").
@@ -108,13 +89,13 @@ const ALLOWED_ELEMENT_ATTR_LIST = [
   "table.rules", "table.cellspacing", "table.cellpadding",
   "col.width", "colgroup.width", "th.width", "td.width", "td.nowrap"
 ];
-const ALLOWED_ELEMENT_ATTRS = toSet(ALLOWED_ELEMENT_ATTR_LIST);
+const ALLOWED_ELEMENT_ATTRS = new Set(ALLOWED_ELEMENT_ATTR_LIST);
 
 
 // The five character entities predefined by XML. FHIR narrative explicitly
 // forbids HTML entities such as `&nbsp;` (Unicode characters or numeric
 // character references must be used instead).
-const XML_ENTITIES = toSet(["amp", "lt", "gt", "quot", "apos"]);
+const XML_ENTITIES = new Set(["amp", "lt", "gt", "quot", "apos"]);
 
 
 // The only namespace FHIR narrative may declare: "the XHTML is contained in
@@ -296,9 +277,7 @@ function isAllowedAttr(elementName, attrName) {
  * Checks whether text[start, end) is exactly the XHTML namespace URI.
  * The value is compared code unit by code unit, so that no substring is
  * allocated for an attribute value that is usually not a namespace
- * declaration at all, and so that the comparison stays independent of
- * `String.prototype.startsWith()`, whose IE11 polyfill (see src/polyfill.js)
- * keeps searching past `start` when the value does not match there.
+ * declaration at all.
  * The raw text is compared: a value spelled with character references, e.g.
  * `http&#58;//www.w3.org/1999/xhtml`, does not match, see docs/html-checks.md.
  * @param {string} text - the text being scanned.
