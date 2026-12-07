@@ -4,7 +4,7 @@ const misc = require("./misc");
 const engine = {};
 
 // Cache for rewritten RegExp patterns
-const cachedRegExp = {};
+const cachedRegExp = Object.create(null);
 
 
 /**
@@ -300,11 +300,13 @@ const dotAllIsSupported = (new RegExp('')).dotAll === false;
  * The regex is always evaluated in single-line mode (dotAll).
  * Any other flag character results in an exception.
  * The 'u' (unicode) flag is always applied.
- * @param {string|undefined} flags - FHIRPath regex flags.
+ * @param {string|Array|undefined} flags - FHIRPath regex flags; an empty
+ *   collection (`[]`) or `undefined` means no flags.
+ * @param {string} fnName - FHIRPath function name used in the error message.
  * @returns {string} JavaScript RegExp flags.
  * @throws {Error} if flags contain unsupported characters.
  */
-function resolveRegexFlags(flags) {
+function resolveRegexFlags(flags, fnName) {
   let jsFlags = 'u';
   let hasI = false;
   let hasM = false;
@@ -316,7 +318,7 @@ function resolveRegexFlags(flags) {
       } else if (ch === 'm') {
         hasM = true;
       } else {
-        throw new Error('matches/matchesFull flags must only contain i and/or m');
+        throw new Error(fnName + '() flags must only contain i and/or m');
       }
     }
   }
@@ -330,11 +332,25 @@ function resolveRegexFlags(flags) {
 
 
 /**
+ * Creates a RegExp in single-line mode, emulating dotAll when the
+ * environment does not support the 's' flag.
+ * @param {string} pattern - regular expression pattern.
+ * @param {string} jsFlags - JavaScript RegExp flags.
+ * @returns {RegExp} the regular expression.
+ */
+function createSingleLineRegExp(pattern, jsFlags) {
+  return dotAllIsSupported
+    ? new RegExp(pattern, jsFlags)
+    : new RegExp(rewritePatternForDotAll(pattern), jsFlags.replace('s', ''));
+}
+
+
+/**
  * Implements the FHIRPath `matches(regex[, flags])` function.
  * See https://hl7.org/fhirpath/#matchesregex-string-boolean.
  * @param {Array} coll - input collection.
  * @param {string} regex - regular expression pattern.
- * @param {string} [flags] - FHIRPath regex flags (`i`, `m`).
+ * @param {string|Array} [flags] - FHIRPath regex flags (`i`, `m`).
  * @returns {boolean|[]} true if the pattern matches, or an empty collection.
  */
 engine.matches = function (coll, regex, flags) {
@@ -342,11 +358,8 @@ engine.matches = function (coll, regex, flags) {
   if (util.isEmpty(regex) || util.isEmpty(str)) {
     return [];
   }
-  const jsFlags = resolveRegexFlags(flags);
-  if (!dotAllIsSupported) {
-    return new RegExp(rewritePatternForDotAll(regex), jsFlags.replace('s', '')).test(str);
-  }
-  return new RegExp(regex, jsFlags).test(str);
+  const jsFlags = resolveRegexFlags(flags, 'matches');
+  return createSingleLineRegExp(regex, jsFlags).test(str);
 };
 
 
@@ -358,7 +371,7 @@ engine.matches = function (coll, regex, flags) {
  * within a multi-line string.
  * @param {Array} coll - input collection.
  * @param {string} regex - regular expression pattern.
- * @param {string} [flags] - FHIRPath regex flags (`i`, `m`).
+ * @param {string|Array} [flags] - FHIRPath regex flags (`i`, `m`).
  * @returns {boolean|[]} true if the full string matches, or an empty
  *   collection.
  */
@@ -368,11 +381,8 @@ engine.matchesFull = function (coll, regex, flags) {
     return [];
   }
   const fullRegex = '^(?:' + regex + ')$';
-  const jsFlags = resolveRegexFlags(flags);
-  if (!dotAllIsSupported) {
-    return new RegExp(rewritePatternForDotAll(fullRegex), jsFlags.replace('s', '')).test(str);
-  }
-  return new RegExp(fullRegex, jsFlags).test(str);
+  const jsFlags = resolveRegexFlags(flags, 'matchesFull');
+  return createSingleLineRegExp(fullRegex, jsFlags).test(str);
 };
 
 
@@ -396,21 +406,29 @@ engine.replace = function (coll, pattern, repl) {
 
 
 /**
- * Implements the FHIRPath `replaceMatches(regex, substitution)` function.
- * See https://hl7.org/fhirpath/#replacematchesregex-string-substitution-string-string.
+ * Implements the FHIRPath `replaceMatches(regex, substitution[, flags])`
+ * function.
+ * See https://build.fhir.org/ig/HL7/FHIRPath/#replacematchesregex--string-substitution-string-flags--string--string.
+ * The regex is evaluated in single-line mode (`.` matches newlines).
  * @param {Array} coll - input collection.
  * @param {string} regex - regular expression pattern to replace.
  * @param {string} repl - replacement text.
- * @returns {string|[]} string with regex replacements applied, or an empty
- *   collection.
+ * @param {string|Array} [flags] - FHIRPath regex flags (`i`, `m`).
+ * @returns {string|[]} string with regex replacements applied (unchanged if
+ *   `regex` is an empty string), or an empty collection.
  */
-engine.replaceMatches = function (coll, regex, repl) {
+engine.replaceMatches = function (coll, regex, repl, flags) {
   const str = misc.singleton(coll, 'String');
   if (util.isEmpty(regex) || util.isEmpty(repl) || util.isEmpty(str)) {
     return [];
   }
-  const reg = new RegExp(regex, 'gu');
-  return str.replace(reg, repl);
+  const jsFlags = resolveRegexFlags(flags, 'replaceMatches');
+  // Required by the FHIR test suite (testReplaceMatches2); other zero-width
+  // patterns (e.g. 'x*') keep native semantics and match at every position.
+  if (regex === '') {
+    return str;
+  }
+  return str.replace(createSingleLineRegExp(regex, 'g' + jsFlags), repl);
 };
 
 
