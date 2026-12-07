@@ -214,10 +214,14 @@ engine.encodeFn = function (coll, format) {
     return btoa(strToEncode);
   }
   if (format === 'hex'){
-    return  Array.from(strToEncode).map(c => 
-      c.charCodeAt(0) < 128 ? c.charCodeAt(0).toString(16) : 
-        encodeURIComponent(c).replace(/%/g,'')
-    ).join('');
+    return Array.from(strToEncode).map(c => {
+      const code = c.charCodeAt(0);
+      if (code < 128) {
+        const hex = code.toString(16);
+        return code < 16 ? '0' + hex : hex;
+      }
+      return encodeURIComponent(c).replace(/%/g, '').toLowerCase();
+    }).join('');
   }
   return [];
 };
@@ -244,6 +248,9 @@ engine.decodeFn = function (coll, format) {
     return atob(strDecode);
   }
   if (format === 'hex'){
+    if (strDecode.length === 0) {
+      return '';
+    }
     if (strDecode.length % 2 !== 0){
       throw new Error('Decode \'hex\' requires an even number of characters.');
     }
