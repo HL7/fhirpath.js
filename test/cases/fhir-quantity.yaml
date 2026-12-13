@@ -1,4 +1,26 @@
 tests:
+  - 'group: System.Quantity unit access':
+      - expression: (3 'mg').unit = 'mg'
+        preciseMath: [false, true]
+        result: [true]
+      - expression: (3 'm\u0067').unit
+        result: ['mg']
+      - expression: "'3 \\'mg\\''.toQuantity().unit"
+        preciseMath: [false, true]
+        result: ['mg']
+      - expression: (3 months).unit
+        result: ['months']
+      - expression: (3 'mg').toString()
+        result: ["3 'mg'"]
+      - expression: Observation.value.unit
+        inputfile: observation-quantity-year-ucum.json
+        model: 'r4'
+        result: ['year']
+      - expression: (Observation.value + 1 'a').unit
+        preciseMath: [false, true]
+        inputfile: observation-quantity-year-ucum.json
+        model: 'r4'
+        result: ['a']
   - 'group: Equality of a dimensionless quantity and a numeric variable':
       - expression: (2).toQuantity() = %n
         variables:
