@@ -611,6 +611,11 @@ engine.MemberInvocation = function(ctx, parentData, astNode ) {
     ) {
       // Type matches: return the item itself rather than extracting children
       result.push(res);
+    } else if (key === 'unit' && res.data instanceof FP_Quantity) {
+      // Quantity arithmetic distinguishes quoted UCUM codes from calendar
+      // keywords. Expose the string value only when navigating to the unit.
+      result.push(makeResNode(ctx, getStringLiteralVal(res.data.unit), res,
+        null, null, null, key));
     } else {
       // Regular member access: extract child nodes for the specified key
       util.pushFn(result, util.makeChildResNodes(ctx, res, key, model));
