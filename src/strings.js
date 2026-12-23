@@ -194,6 +194,50 @@ engine.trimFn = function (coll) {
 };
 
 
+// Matches any character outside the ASCII range
+const nonAsciiRegex = /[\u0080-\uFFFF]/;
+
+
+/**
+ * Encodes the UTF-8 bytes of a string as base64. `btoa` alone only supports
+ * characters up to U+00FF.
+ * @param {string} str - string to encode.
+ * @returns {string} base64 string.
+ */
+function utf8ToBase64(str) {
+  // ASCII characters are the same in UTF-8, so they need no conversion
+  if (!nonAsciiRegex.test(str)) {
+    return btoa(str);
+  }
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+
+/**
+ * Decodes a base64 string whose bytes are UTF-8 text.
+ * Invalid UTF-8 bytes are replaced with U+FFFD.
+ * @param {string} base64 - base64 string.
+ * @returns {string} decoded string.
+ */
+function base64ToUtf8(base64) {
+  const binary = atob(base64);
+  if (!nonAsciiRegex.test(binary)) {
+    return binary;
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  // `ignoreBOM: true` keeps a leading U+FEFF in the result
+  return new TextDecoder('utf-8', {ignoreBOM: true}).decode(bytes);
+}
+
+
 /**
  * Implements the FHIRPath `encode(format)` function.
  * Supports `urlbase64`/`base64url`, `base64`, and `hex`.
@@ -208,10 +252,10 @@ engine.encodeFn = function (coll, format) {
     return [];
   }
   if (format === 'urlbase64' || format === 'base64url'){
-    return btoa(strToEncode).replace(/\+/g, '-').replace(/\//g, '_');
+    return utf8ToBase64(strToEncode).replace(/\+/g, '-').replace(/\//g, '_');
   }
   if (format === 'base64'){
-    return btoa(strToEncode);
+    return utf8ToBase64(strToEncode);
   }
   if (format === 'hex'){
     return  Array.from(strToEncode).map(c => 
@@ -238,10 +282,10 @@ engine.decodeFn = function (coll, format) {
     return [];
   }
   if (format === 'urlbase64' || format === 'base64url'){
-    return atob(strDecode.replace(/-/g, '+').replace(/_/g, '/'));
+    return base64ToUtf8(strDecode.replace(/-/g, '+').replace(/_/g, '/'));
   }
   if (format === 'base64'){
-    return atob(strDecode);
+    return base64ToUtf8(strDecode);
   }
   if (format === 'hex'){
     if (strDecode.length % 2 !== 0){
