@@ -615,6 +615,30 @@ tests:
     expression: "'subjects>_d'.encode('base64')"
     result: ['c3ViamVjdHM+X2Q=']
 
+  - desc: base64 encodes a string as UTF-8
+    expression: "'Şahin'.encode('base64')"
+    result: ['xZ5haGlu']
+
+  - desc: base64 decodes UTF-8 bytes
+    expression: "'xZ5haGlu'.decode('base64')"
+    result: ['Şahin']
+
+  - desc: urlbase64 encodes a string as UTF-8
+    expression: "'日本語>😀'.encode('urlbase64')"
+    result: ['5pel5pys6KqePvCfmIA=']
+
+  - desc: urlbase64 decodes UTF-8 bytes
+    expression: "'5pel5pys6KqePvCfmIA='.decode('urlbase64')"
+    result: ['日本語>😀']
+
+  - desc: base64 encodes characters from the Latin-1 range as UTF-8
+    expression: "'é'.encode('base64')"
+    result: ['w6k=']
+
+  - desc: base64 round-trip keeps a leading byte order mark
+    expression: "'\\uFEFFa'.encode('base64').decode('base64') = '\\uFEFFa'"
+    result: [true]
+
   - desc: '** uneven number of chars, so throws an error'
     expression: "'6B6C6D6E6'.decode('hex')"
     error: true
