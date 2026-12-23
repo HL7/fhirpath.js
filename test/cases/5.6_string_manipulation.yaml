@@ -255,6 +255,22 @@ tests:
     expression: Patient.name.given[0].replace('a', 'b')
     result: []
 
+  - desc: replace() uses `$` in the substitution as literal text
+    expression: "'Price: X'.replace('X', '$$5')"
+    result: ['Price: $$5']
+
+  - desc: replace() does not expand `$&` in the substitution
+    expression: "'a-b'.replace('-', '$&$&')"
+    result: ['a$&$&b']
+
+  - desc: replace() with an empty pattern keeps surrogate pairs intact
+    expression: "'a🔥c'.replace('', 'x')"
+    result: ['xax🔥xcx']
+
+  - desc: replace() treats regex characters in the pattern as literal text
+    expression: "'a^$\\\\.*+?()[]{}|/-c'.replace('^$\\\\.*+?()[]{}|/-', 'b')"
+    result: ['abc']
+
   - desc: '5.6.9. matches(regex : string) : boolean'
 # If the input collection contains a single item of type string, the function will return true when the value matches the given regular expression. Regular expressions should function consistently, regardless of any culture- and locale-specific settings in the environment, should be case-sensitive, use 'single line' mode and allow Unicode characters.
   - desc: '** matches'

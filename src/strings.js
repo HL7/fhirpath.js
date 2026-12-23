@@ -345,8 +345,12 @@ engine.replace = function (coll, pattern, repl) {
   if (util.isEmpty(pattern) || util.isEmpty(repl) || util.isEmpty(str)) {
     return [];
   }
-  const reg = new RegExp(util.escapeStringForRegExp(pattern), 'g');
-  return str.replace(reg, repl);
+  if (pattern === '') {
+    // Surround each character; `Array.from` keeps surrogate pairs together
+    return repl + Array.from(str, c => c + repl).join('');
+  }
+  // `String.prototype.replace` would expand `$` sequences in `repl`
+  return str.split(pattern).join(repl);
 };
 
 
