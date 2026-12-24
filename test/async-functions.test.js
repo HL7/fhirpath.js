@@ -3421,3 +3421,57 @@ describe('iif() with an async criterion', () => {
   });
 
 });
+
+
+describe('trace() and defineVariable() with an async expression', () => {
+  const asyncExclaim = jest.fn((inputs) => Promise.resolve(inputs.map(i => i + '!')));
+  const options = {
+    async: true,
+    userInvocationTable: {
+      asyncExclaim: {fn: asyncExclaim, arity: {0: []}}
+    }
+  };
+
+  beforeEach(() => {
+    asyncExclaim.mockClear();
+  });
+
+  it('traces the resolved projection and returns the input', async () => {
+    const traceFn = jest.fn();
+    const result = await fhirpath.evaluate(emptyResource,
+      "'a'.trace('label', $this.asyncExclaim())", {}, modelR4,
+      {...options, traceFn});
+    expect(result).toEqual(['a']);
+    expect(traceFn).toHaveBeenCalledTimes(1);
+    expect(traceFn).toHaveBeenCalledWith(['a!'], 'label');
+    expect(asyncExclaim).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('evaluates a synchronous projection of trace() only once', () => {
+    const fn = jest.fn((inputs) => inputs);
+    const traceFn = jest.fn();
+    const result = fhirpath.evaluate(emptyResource,
+      "'a'.trace('label', $this.counted())", {}, modelR4,
+      {traceFn, userInvocationTable: {counted: {fn, arity: {0: []}}}});
+    expect(result).toEqual(['a']);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('defines a variable with the resolved value', async () => {
+    const result = await fhirpath.evaluate(emptyResource,
+      "'a'.defineVariable('v', $this.asyncExclaim()).select($this | %v)",
+      {}, modelR4, options);
+    expect(result).toEqual(['a', 'a!']);
+  });
+
+
+  it('rejects a variable that is already defined', async () => {
+    await expect(fhirpath.evaluate(emptyResource,
+      "'a'.defineVariable('v').defineVariable('v', $this.asyncExclaim())",
+      {}, modelR4, options)
+    ).rejects.toThrow('Variable %v already defined');
+  });
+
+});
