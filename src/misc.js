@@ -76,28 +76,31 @@ function iifMacroSync(data, condition, ok, fail) {
  *   Promise if the projection expression is asynchronous.
  */
 engine.traceFn = function (x, label, expr) {
-  const exprRes = expr ? expr(x) : null;
-  if (exprRes instanceof Promise) {
-    return exprRes.then((r) => engine.traceFn(x, label, r));
+  const traced = expr ? expr(x) : x;
+  if (traced instanceof Promise) {
+    return traced.then((r) => trace(this, x, label, r));
   }
-  if (this.customTraceFn) {
-    if (expr){
-      this.customTraceFn(expr(x), label ?? "");
-    }
-    else {
-      this.customTraceFn(x, label ?? "");
-    }
-  }
-  else {
-    if (expr){
-      console.log("TRACE:[" + (label || "") + "]", util.toJSON(expr(x), null, " "));
-    }
-    else {
-      console.log("TRACE:[" + (label || "") + "]", util.toJSON(x, null, " "));
-    }
+  return trace(this, x, label, traced);
+};
+
+
+/**
+ * Passes the traced value to the custom trace function or, if there is none, to
+ * the console.
+ * @param {Object} ctx - the evaluation context.
+ * @param {Array} x - the input collection.
+ * @param {string} label - the trace label.
+ * @param {*} traced - the input collection or the result of the projection.
+ * @returns {Array} the original input collection.
+ */
+function trace(ctx, x, label, traced) {
+  if (ctx.customTraceFn) {
+    ctx.customTraceFn(traced, label ?? "");
+  } else {
+    console.log("TRACE:[" + (label || "") + "]", util.toJSON(traced, null, " "));
   }
   return x;
-};
+}
 
 
 /**
@@ -108,27 +111,40 @@ engine.traceFn = function (x, label, expr) {
  * @param {string} label - the name of the variable to define
  * @param {*} [expr] - an expression to run on the input collection
  * @returns the value of the input collection (The function should be transparent
- *  to the caller)
+ *  to the caller). Returns a Promise if the expression is asynchronous.
  */
 engine.defineVariable = function (x, label, expr) {
-  let data = x;
-  if (expr){
-    data = expr(x);
+  const data = expr ? expr(x) : x;
+  if (data instanceof Promise) {
+    return data.then((r) => setDefinedVariable(this, x, label, r));
   }
-  // Just in time initialization of definedVars
-  if (!this.definedVars) this.definedVars = {};
+  return setDefinedVariable(this, x, label, data);
+};
 
-  if (label in this.vars || label in this.processedVars) {
+
+/**
+ * Stores the value of a variable defined with `defineVariable()`.
+ * @param {Object} ctx - the evaluation context.
+ * @param {Array} x - the input collection.
+ * @param {string} label - the name of the variable to define.
+ * @param {*} data - the value of the variable.
+ * @returns {Array} the original input collection.
+ */
+function setDefinedVariable(ctx, x, label, data) {
+  // Just in time initialization of definedVars
+  if (!ctx.definedVars) ctx.definedVars = {};
+
+  if (label in ctx.vars || label in ctx.processedVars) {
     throw new Error("Environment Variable %" + label + " already defined");
   }
 
-  if (Object.keys(this.definedVars).includes(label)) {
+  if (Object.keys(ctx.definedVars).includes(label)) {
     throw new Error("Variable %" + label + " already defined");
   }
 
-  this.definedVars[label] = data;
+  ctx.definedVars[label] = data;
   return x;
-};
+}
 
 
 /**
