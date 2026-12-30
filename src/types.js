@@ -4009,19 +4009,22 @@ class FP_Decimal_Native extends FP_Decimal {
 
   /**
    * Returns e raised to the power of this decimal.
-   * @returns {FP_Decimal_Native}
+   * @returns {FP_Decimal_Native|null} null if the result is too large to
+   *  be represented.
    */
   exp() {
-    return new FP_Decimal_Native(Math.exp(this.value));
+    const res = Math.exp(this.value);
+    return Number.isFinite(res) ? new FP_Decimal_Native(res) : null;
   }
 
 
   /**
    * Returns the natural logarithm of this decimal.
-   * @returns {FP_Decimal_Native}
+   * @returns {FP_Decimal_Native|null} null if the value is not positive.
    */
   ln() {
-    return new FP_Decimal_Native(Math.log(this.value));
+    const res = Math.log(this.value);
+    return Number.isFinite(res) ? new FP_Decimal_Native(res) : null;
   }
 
 
@@ -4030,11 +4033,14 @@ class FP_Decimal_Native extends FP_Decimal {
    * The base is not type-checked; the caller must validate it (the FHIRPath
    * `log()` function does so via the `Number` singleton evaluation).
    * @param {FP_Decimal|number|bigint} base
-   * @returns {FP_Decimal_Native}
+   * @returns {FP_Decimal_Native|null} null if the value or the base is not
+   *  positive, or if the base is 1.
    */
   log(base) {
     const baseVal = base instanceof FP_Decimal ? base.toNumber() : Number(base);
-    return new FP_Decimal_Native(Math.log(this.value) / Math.log(baseVal));
+    // Math.log(0) is -Infinity, so base 0 would give a finite result (0).
+    const res = baseVal === 0 ? NaN : Math.log(this.value) / Math.log(baseVal);
+    return Number.isFinite(res) ? new FP_Decimal_Native(res) : null;
   }
 
 
@@ -4044,13 +4050,14 @@ class FP_Decimal_Native extends FP_Decimal {
    * FHIRPath `power()` function does so via the `Number` singleton
    * evaluation).
    * @param {FP_Decimal|number|bigint} exponent
-   * @returns {FP_Decimal_Native|null} null if the result is NaN.
+   * @returns {FP_Decimal_Native|null} null if the result cannot be
+   *  represented (e.g. (-1).power(0.5), 0.power(-1)).
    */
   power(exponent) {
     const exponentVal = exponent instanceof FP_Decimal ?
       exponent.toNumber() : Number(exponent);
     const res = Math.pow(this.value, exponentVal);
-    return isNaN(res) ? null : new FP_Decimal_Native(res);
+    return Number.isFinite(res) ? new FP_Decimal_Native(res) : null;
   }
 
 
@@ -4448,19 +4455,22 @@ class FP_Decimal_Precise extends FP_Decimal {
 
   /**
    * Returns e raised to the power of this decimal.
-   * @returns {FP_Decimal_Precise}
+   * @returns {FP_Decimal_Precise|null} null if the result is too large to
+   *  be represented.
    */
   exp() {
-    return new FP_Decimal_Precise(this.value.exp());
+    const res = this.value.exp();
+    return res.isFinite() ? new FP_Decimal_Precise(res) : null;
   }
 
 
   /**
    * Returns the natural logarithm of this decimal.
-   * @returns {FP_Decimal_Precise}
+   * @returns {FP_Decimal_Precise|null} null if the value is not positive.
    */
   ln() {
-    return new FP_Decimal_Precise(this.value.ln());
+    const res = this.value.ln();
+    return res.isFinite() ? new FP_Decimal_Precise(res) : null;
   }
 
 
@@ -4469,11 +4479,12 @@ class FP_Decimal_Precise extends FP_Decimal {
    * The base is not type-checked; the caller must validate it (the FHIRPath
    * `log()` function does so via the `Number` singleton evaluation).
    * @param {FP_Decimal|Decimal|number|bigint} base
-   * @returns {FP_Decimal_Precise}
+   * @returns {FP_Decimal_Precise|null} null if the value or the base is not
+   *  positive, or if the base is 1.
    */
   log(base) {
-    return new FP_Decimal_Precise(this.value.log(
-      base instanceof FP_Decimal ? base.value : base));
+    const res = this.value.log(base instanceof FP_Decimal ? base.value : base);
+    return res.isFinite() ? new FP_Decimal_Precise(res) : null;
   }
 
 
@@ -4483,12 +4494,13 @@ class FP_Decimal_Precise extends FP_Decimal {
    * FHIRPath `power()` function does so via the `Number` singleton
    * evaluation).
    * @param {FP_Decimal|Decimal|number|bigint} exponent
-   * @returns {FP_Decimal_Precise|null} null if the result is NaN.
+   * @returns {FP_Decimal_Precise|null} null if the result cannot be
+   *  represented (e.g. (-1).power(0.5), 0.power(-1)).
    */
   power(exponent) {
     const res = this.value.pow(
       exponent instanceof FP_Decimal ? exponent.value : exponent);
-    return res.isNaN() ? null : new FP_Decimal_Precise(res);
+    return res.isFinite() ? new FP_Decimal_Precise(res) : null;
   }
 
 

@@ -508,8 +508,8 @@ engine.ceiling = function(x) {
  * Supports FP_Decimal, numbers, and BigInt.
  * See https://hl7.org/fhirpath/#exp-decimal
  * @param {Array} x - the input collection (singleton).
- * @returns {FP_Decimal|Array} the result of e^x, or an empty array if
- *   the input is empty or null.
+ * @returns {FP_Decimal|Array|null} the result of e^x, null if the result
+ *   cannot be represented, or an empty array if the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.exp = function(x){
@@ -556,8 +556,8 @@ engine.floor = function(x) {
  * Supports FP_Decimal, numbers, and BigInt.
  * See https://hl7.org/fhirpath/#ln-decimal
  * @param {Array} x - the input collection (singleton).
- * @returns {FP_Decimal|Array} the natural logarithm, or an empty array if
- *   the input is empty or null.
+ * @returns {FP_Decimal|Array|null} the natural logarithm, null if it is
+ *   undefined, or an empty array if the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.ln = function(x) {
@@ -582,8 +582,8 @@ engine.ln = function(x) {
  * See https://hl7.org/fhirpath/#logbase-decimal-decimal
  * @param {Array} x - the input collection (singleton).
  * @param {number|FP_Decimal} base - the logarithm base.
- * @returns {FP_Decimal|Array} the logarithm, or an empty array if
- *   the input is empty or null.
+ * @returns {FP_Decimal|Array|null} the logarithm, null if it is
+ *   undefined, or an empty array if the input is empty or null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.log = function(x, base){
@@ -609,7 +609,8 @@ engine.log = function(x, base){
  * @param {Array} x - the input collection (singleton).
  * @param {number|FP_Decimal} exponent - the exponent to raise the value to.
  * @returns {FP_Decimal|Array|null} the result of x^exponent, null if the
- *   result is NaN, or an empty array if the input is empty or null.
+ *   result cannot be represented, or an empty array if the input is empty or
+ *   null.
  * @throws {Error} if the input is not a singleton or not a numeric type.
  */
 engine.power = function(x, exponent){
