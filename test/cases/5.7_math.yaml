@@ -63,6 +63,9 @@ tests:
     expression: (-1.203972804325936).exp()
     preciseMath: true
     result: [0.3]
+  - desc: '** Empty result if the exp() result is too large to be represented'
+    expression: 1000.exp()
+    result: []
   - desc: '** Empty result for empty degree'
     expression: Math.n2.exp()
     result: []
@@ -116,6 +119,14 @@ tests:
   - desc: '** Empty result when taking logarithm from null'
     expression: Math.arrWithNullsAndVals[0].ln()
     result: []
+  - desc: '** Empty result when taking the natural logarithm of zero'
+    preciseMath: [false, true]
+    expression: 0.ln()
+    result: []
+  - desc: '** Empty result when taking the natural logarithm of a negative number'
+    preciseMath: [false, true]
+    expression: (-1).ln()
+    result: []
   - desc: 'The precision of the ln() operation'
     expression: 0.3.ln()
     preciseMath: true
@@ -144,6 +155,26 @@ tests:
   - desc: '** Empty result when taking logarithm with base=null'
     expression: Math.n4.log(%context.arrWithNullsAndVals[0])
     result: []
+  - desc: '** Empty result when taking logarithm of zero'
+    preciseMath: [false, true]
+    expression: 0.log(10)
+    result: []
+  - desc: '** Empty result when taking logarithm of a negative number'
+    preciseMath: [false, true]
+    expression: (-1).log(10)
+    result: []
+  - desc: '** Empty result when taking logarithm with base 1'
+    preciseMath: [false, true]
+    expression: 10.log(1)
+    result: []
+  - desc: '** Empty result when taking logarithm with base 0'
+    preciseMath: [false, true]
+    expression: 10.log(0)
+    result: []
+  - desc: '** Empty result when taking logarithm with a negative base'
+    preciseMath: [false, true]
+    expression: 10.log(-2)
+    result: []
   - desc: '** Error taking logarithm if the input collection contains multiple items'
     expression: Math.arr.log(8)
     error: true
@@ -171,6 +202,13 @@ tests:
   - desc: '** Empty result if the power cannot be represented'
     preciseMath: [false, true]
     expression: Math.n6.power(0.5)
+    result: []
+  - desc: '** Empty result when raising zero to a negative power'
+    preciseMath: [false, true]
+    expression: 0.power(-1)
+    result: []
+  - desc: '** Empty result if the power is too large to be represented'
+    expression: 10.power(400)
     result: []
   - desc: '** Empty result when raising empty collection to a power'
     expression: Math.n2.power(8)
